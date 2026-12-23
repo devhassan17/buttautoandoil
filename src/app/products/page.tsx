@@ -95,8 +95,10 @@ function ProductsContent() {
       window.removeEventListener("afterprint", cleanup);
     };
     window.addEventListener("afterprint", cleanup);
-    window.print();
-    setTimeout(cleanup, 1500);
+    requestAnimationFrame(() => {
+      window.print();
+      setTimeout(cleanup, 1500);
+    });
   }
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -448,6 +450,7 @@ function ProductsContent() {
 
   return (
     <div className="space-y-5">
+      <div className="no-print space-y-5">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -624,6 +627,7 @@ function ProductsContent() {
           </Table>
         </CardContent>
       </Card>
+      </div>
 
       {/* Add / Edit Product Dialog — Fast & Simple */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

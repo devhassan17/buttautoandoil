@@ -176,8 +176,10 @@ export function printThermalReceipt() {
     window.removeEventListener("afterprint", cleanup);
   };
   window.addEventListener("afterprint", cleanup);
-  window.print();
-  // Fallback cleanup in case afterprint doesn't fire in some browsers
-  setTimeout(cleanup, 1500);
+  requestAnimationFrame(() => {
+    window.print();
+    // Fallback cleanup in case afterprint doesn't fire in some browsers
+    setTimeout(cleanup, 1500);
+  });
 }
 

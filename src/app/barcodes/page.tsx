@@ -463,7 +463,7 @@ function BarcodesContent() {
 
         {/* Right Physical A4 Preview */}
         <div className="xl:col-span-7">
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden print:border-0 print:shadow-none print:rounded-none">
             <CardHeader className="no-print pb-3 flex flex-row items-center justify-between">
               <div>
                 <CardTitle>3. A4 Sheet Preview</CardTitle>
@@ -473,7 +473,7 @@ function BarcodesContent() {
               </div>
               <Badge variant="accent">Page 1 of {totalPages}</Badge>
             </CardHeader>
-            <CardContent className="bg-slate-200/70 p-4 overflow-x-auto">
+            <CardContent className="bg-slate-200/70 p-4 overflow-x-auto print:bg-white print:p-0 print:overflow-visible">
               {flatStickers.length === 0 ? (
                 <div className="flex h-80 flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 bg-white text-center p-6">
                   <p className="text-sm font-semibold text-slate-700">
