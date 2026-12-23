@@ -116,6 +116,81 @@ export function renderCode128Png(value: string): string {
   return canvas.toDataURL("image/png");
 }
 
+/**
+ * Generates a print-ready high-resolution single sticker PNG (600 x 320 px)
+ * containing shop name, product name + size, Code 128 barcode, SKU, and PKR price.
+ */
+export function renderSingleStickerPng(
+  product: Product,
+  options: { shopName?: string; currencySymbol?: string } = {}
+): string {
+  const { shopName = "Butt Auto & Oil", currencySymbol = "Rs." } = options;
+  const w = 640;
+  const h = 340;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return renderCode128Png(product.internal_barcode);
+
+  // Pure white sticker background + subtle cut border
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "#CBD5E1";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.strokeRect(4, 4, w - 8, h - 8);
+  ctx.setLineDash([]);
+
+  // Header: shop name
+  ctx.fillStyle = "#475569";
+  ctx.font = "bold 18px system-ui, Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(shopName.toUpperCase(), w / 2, 34);
+
+  // Product title + size
+  ctx.fillStyle = "#0F172A";
+  ctx.font = "bold 24px system-ui, Arial, sans-serif";
+  const title = `${product.name} (${product.size_spec})`;
+  const clipped = title.length > 36 ? `${title.slice(0, 33)}...` : title;
+  ctx.fillText(clipped, w / 2, 68);
+
+  // Barcode drawn to temporary canvas for crisp scaling
+  const bcCanvas = document.createElement("canvas");
+  JsBarcode(bcCanvas, product.internal_barcode, {
+    format: "CODE128",
+    width: 3,
+    height: 110,
+    displayValue: true,
+    font: "monospace",
+    fontSize: 22,
+    textMargin: 6,
+    margin: 12,
+    background: "#FFFFFF",
+    lineColor: "#000000",
+  });
+
+  const maxBcW = w - 48;
+  const maxBcH = 185;
+  const scale = Math.min(maxBcW / bcCanvas.width, maxBcH / bcCanvas.height);
+  const drawW = bcCanvas.width * scale;
+  const drawH = bcCanvas.height * scale;
+  ctx.drawImage(bcCanvas, (w - drawW) / 2, 86, drawW, drawH);
+
+  // Footer: SKU on left, Price on right
+  ctx.font = "bold 20px monospace";
+  ctx.fillStyle = "#334155";
+  ctx.textAlign = "left";
+  ctx.fillText(`SKU: ${product.sku}`, 26, h - 22);
+
+  ctx.font = "bold 24px system-ui, Arial, sans-serif";
+  ctx.fillStyle = "#0F172A";
+  ctx.textAlign = "right";
+  ctx.fillText(formatPKR(product.retail_price_paisa, { symbol: currencySymbol }), w - 26, h - 20);
+
+  return canvas.toDataURL("image/png");
+}
+
 function truncateText(pdf: jsPDF, text: string, maxWidthMm: number): string {
   if (pdf.getTextWidth(text) <= maxWidthMm) return text;
   let trimmed = text;

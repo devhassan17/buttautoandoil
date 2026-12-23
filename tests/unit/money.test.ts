@@ -6,7 +6,7 @@ import {
   isDiscountWithinCashierLimit,
   pkrToPaisa,
 } from "@/lib/money";
-import { generateNextInternalBarcode } from "@/lib/utils";
+import { generateNextInternalBarcode, generateNextSku } from "@/lib/utils";
 
 describe("Integer paisa monetary calculations", () => {
   it("converts PKR strings and numbers accurately without float drift", () => {
@@ -72,6 +72,12 @@ describe("Integer paisa monetary calculations", () => {
   it("generates sequential unique internal Code 128 barcodes", () => {
     expect(generateNextInternalBarcode(["BAO100001", "BAO100018", "CUSTOM99"])).toBe("BAO100019");
     expect(generateNextInternalBarcode([])).toBe("BAO100001");
+  });
+
+  it("generates unique auto SKUs from brand and size", () => {
+    expect(generateNextSku([], "Shell", "4L")).toBe("SHEL-4L-001");
+    expect(generateNextSku(["SHEL-4L-001", "SHEL-4L-002"], "Shell", "4L")).toBe("SHEL-4L-003");
+    expect(generateNextSku([], "", "")).toBe("BAO-001");
   });
 });
 

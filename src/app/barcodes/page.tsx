@@ -160,7 +160,7 @@ function BarcodesContent() {
           </Button>
           <Button variant="accent" onClick={handleExportPdf} disabled={totalStickers === 0 || exporting}>
             <FileDown className="h-4 w-4" />
-            {exporting ? "Generating PDF..." : `Export PDF (${totalStickers})`}
+            {exporting ? "Generating PDF..." : `Download PDF (${totalStickers} stickers)`}
           </Button>
         </div>
       </div>
@@ -171,19 +171,36 @@ function BarcodesContent() {
           {/* Product Selector */}
           <Card>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle>1. Select Products & Quantities</CardTitle>
-                {totalStickers > 0 && (
+                <div className="flex items-center gap-1">
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    onClick={() => setSelected({})}
-                    className="h-7 text-xs text-destructive"
+                    onClick={() => {
+                      const next: Record<string, number> = {};
+                      for (const p of activeProducts) {
+                        if (p.stock_qty > 0) next[p.id] = p.stock_qty;
+                      }
+                      setSelected(next);
+                      toast.success("Filled sticker counts to match current stock.");
+                    }}
+                    className="h-7 text-xs"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Clear
+                    Fill All Stock
                   </Button>
-                )}
+                  {totalStickers > 0 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelected({})}
+                      className="h-7 text-xs text-destructive"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Clear
+                    </Button>
+                  )}
+                </div>
               </div>
               <CardDescription>
                 Existing barcodes are reprinted verbatim — no new barcode values are generated.

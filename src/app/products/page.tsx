@@ -10,7 +10,10 @@ import {
   Barcode,
   Download,
   Edit3,
+  FileDown,
+  ImageDown,
   PackagePlus,
+  RefreshCw,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -20,7 +23,16 @@ import { toast } from "sonner";
 import { useApp } from "@/components/providers/app-provider";
 import { adjustStock, toggleProductActive, upsertProduct } from "@/lib/repository";
 import { formatPKR, paisaToInputString, pkrToPaisa } from "@/lib/money";
-import { downloadCsv, generateNextInternalBarcode } from "@/lib/utils";
+import {
+  downloadCsv,
+  generateNextInternalBarcode,
+  generateNextSku,
+} from "@/lib/utils";
+import {
+  LABEL_PRESETS,
+  generateBarcodeLabelPdf,
+  renderSingleStickerPng,
+} from "@/lib/barcode-pdf";
 import {
   productSchema,
   stockAdjustmentSchema,
@@ -65,6 +77,7 @@ function ProductsContent() {
   const [adjustTarget, setAdjustTarget] = useState<Product | null>(null);
   const [csvDialogOpen, setCsvDialogOpen] = useState(false);
   const [barcodePreview, setBarcodePreview] = useState<Product | null>(null);
+  const [stickerQty, setStickerQty] = useState(12);
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -124,15 +137,51 @@ function ProductsContent() {
     });
   }, [products, query, categoryFilter, stockFilter]);
 
+  function openBarcodeModal(p: Product) {
+    setBarcodePreview(p);
+    setStickerQty(Math.max(1, p.stock_qty > 0 ? p.stock_qty : 12));
+  }
+
+  function handleDownloadSinglePng(p: Product) {
+    const dataUrl = renderSingleStickerPng(p, {
+      shopName: settings.shop_name,
+      currencySymbol: settings.currency_symbol,
+    });
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    link.download = `${p.sku}-${p.internal_barcode}-sticker.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success(`Downloaded sticker PNG for ${p.internal_barcode}.`);
+  }
+
+  function handleDownloadStickerPdf(p: Product, qty: number) {
+    const safeQty = Math.max(1, Math.min(500, Math.trunc(qty || 1)));
+    const pdf = generateBarcodeLabelPdf(
+      [{ product: p, quantity: safeQty }],
+      {
+        preset: LABEL_PRESETS[0]!,
+        showSku: true,
+        showPrice: true,
+        showCutGuides: true,
+        shopHeader: settings.shop_name,
+      }
+    );
+    pdf.save(`${p.sku}-${p.internal_barcode}-${safeQty}stickers.pdf`);
+    toast.success(`Downloaded print-ready A4 sticker PDF (${safeQty} labels).`);
+  }
+
   function openNewProduct() {
     setEditing(null);
     const nextBarcode = generateNextInternalBarcode(products.map((p) => p.internal_barcode));
+    const nextSku = generateNextSku(products.map((p) => p.sku), "BAO", "4L");
     form.reset({
       name: "",
       brand: "",
       category_id: categories[0]?.id ?? "",
       supplier_id: suppliers[0]?.id ?? "",
-      sku: "",
+      sku: nextSku,
       internal_barcode: nextBarcode,
       manufacturer_barcode: "",
       size_spec: "4L",
@@ -146,6 +195,24 @@ function ProductsContent() {
       is_active: true,
     });
     setDialogOpen(true);
+  }
+
+  function regenerateSku() {
+    const brand = form.getValues("brand");
+    const size = form.getValues("size_spec");
+    const nextSku = generateNextSku(
+      products.filter((p) => p.id !== editing?.id).map((p) => p.sku),
+      brand,
+      size
+    );
+    form.setValue("sku", nextSku, { shouldValidate: true });
+  }
+
+  function regenerateBarcode() {
+    const nextBarcode = generateNextInternalBarcode(
+      products.filter((p) => p.id !== editing?.id).map((p) => p.internal_barcode)
+    );
+    form.setValue("internal_barcode", nextBarcode, { shouldValidate: true });
   }
 
   function openEditProduct(p: Product) {
@@ -175,7 +242,7 @@ function ProductsContent() {
   async function onSubmitProduct(values: ProductFormValues) {
     setSaving(true);
     try {
-      await upsertProduct({
+      const saved = await upsertProduct({
         id: editing?.id,
         name: values.name,
         brand: values.brand,
@@ -198,8 +265,13 @@ function ProductsContent() {
         is_active: values.is_active,
       });
       await refreshData();
-      toast.success(editing ? "Product updated." : "Product created with barcode.");
       setDialogOpen(false);
+      if (editing) {
+        toast.success("Product updated.");
+      } else {
+        toast.success("Product created with auto-generated SKU & barcode!");
+        openBarcodeModal(saved);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save product.");
     } finally {
@@ -251,6 +323,7 @@ function ProductsContent() {
     const header = lines[0]!.split(",").map((h) => h.trim().toLowerCase());
     const idx = (name: string) => header.indexOf(name);
     const existingBarcodes = products.map((p) => p.internal_barcode);
+    const existingSkus = products.map((p) => p.sku);
     let imported = 0;
     const errors: string[] = [];
 
@@ -258,8 +331,12 @@ function ProductsContent() {
       const cols = lines[i]!.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
       const name = cols[idx("name")] ?? "";
       const brand = cols[idx("brand")] ?? "";
-      const sku = cols[idx("sku")] ?? "";
       const sizeSpec = cols[idx("size_spec")] || cols[idx("size")] || "1L";
+      let sku = cols[idx("sku")] ?? "";
+      if (!sku) {
+        sku = generateNextSku(existingSkus, brand, sizeSpec);
+      }
+      existingSkus.push(sku);
       const costPkr = Number(cols[idx("purchase_cost_pkr")] || cols[idx("cost")] || 0);
       const pricePkr = Number(cols[idx("retail_price_pkr")] || cols[idx("price")] || 0);
       const stockQty = Number(cols[idx("stock_qty")] || cols[idx("stock")] || 0);
@@ -269,8 +346,8 @@ function ProductsContent() {
       }
       existingBarcodes.push(barcode);
 
-      if (!name || !brand || !sku) {
-        errors.push(`Row ${i + 1}: missing name, brand, or SKU`);
+      if (!name || !brand) {
+        errors.push(`Row ${i + 1}: missing name or brand`);
         continue;
       }
 
@@ -473,12 +550,14 @@ function ProductsContent() {
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
                           <Button
-                            variant="ghost"
-                            size="icon"
-                            title="View barcode"
-                            onClick={() => setBarcodePreview(p)}
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1 px-2 text-xs font-semibold"
+                            title="Download barcode sticker"
+                            onClick={() => openBarcodeModal(p)}
                           >
-                            <Barcode className="h-4 w-4" />
+                            <Barcode className="h-3.5 w-3.5" />
+                            Sticker
                           </Button>
                           <Button
                             variant="ghost"
@@ -526,28 +605,67 @@ function ProductsContent() {
         </CardContent>
       </Card>
 
-      {/* Add / Edit Product Dialog */}
+      {/* Add / Edit Product Dialog — Fast & Simple */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Product" : "Add New Product"}</DialogTitle>
             <DialogDescription>
-              Each package size (1L, 3L, 4L, 5L) should be added as its own sellable product with a unique barcode.
+              SKU and Code 128 barcode are generated automatically. After saving, you can immediately download the printable sticker.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={form.handleSubmit(onSubmitProduct)} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="name">Product Name *</Label>
-              <Input id="name" placeholder="Shell Helix HX7 5W-30" {...form.register("name")} />
+              <Input id="name" autoFocus placeholder="e.g. Shell Helix HX7 5W-30" {...form.register("name")} />
               {form.formState.errors.name && (
                 <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
               )}
             </div>
 
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="brand">Brand *</Label>
+              <Input id="brand" placeholder="Tap a brand below or type..." {...form.register("brand")} />
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {["Shell", "Total", "ZIC", "PSO", "Caltex", "Liqui Moly", "Kixx", "Guard"].map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => form.setValue("brand", b, { shouldValidate: true })}
+                    className="rounded-full border bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 hover:border-brand-amber hover:bg-amber-50"
+                  >
+                    {b}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="space-y-1.5">
-              <Label htmlFor="brand">Brand / Manufacturer *</Label>
-              <Input id="brand" placeholder="Shell, Total, ZIC, PSO..." {...form.register("brand")} />
+              <Label htmlFor="size_spec">Pack Size *</Label>
+              <Input id="size_spec" placeholder="1L, 3L, 4L, 5L" {...form.register("size_spec")} />
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {[
+                  ["500ml", "Bottle"],
+                  ["1L", "Bottle"],
+                  ["3L", "Gallon"],
+                  ["4L", "Gallon"],
+                  ["5L", "Can"],
+                  ["Standard", "Piece"],
+                ].map(([sz, unit]) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => {
+                      form.setValue("size_spec", sz!, { shouldValidate: true });
+                      form.setValue("unit", unit!, { shouldValidate: true });
+                    }}
+                    className="rounded border bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-brand-amber hover:bg-amber-50"
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -563,94 +681,129 @@ function ProductsContent() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="size_spec">Size / Spec *</Label>
-              <Input id="size_spec" placeholder="1L, 3L, 4L, 5L, 500ml" {...form.register("size_spec")} />
+              <Label htmlFor="purchase_cost_pkr">Cost Price ({sym}) *</Label>
+              <Input id="purchase_cost_pkr" type="number" step="0.01" className="text-base font-semibold tabular-nums" {...form.register("purchase_cost_pkr")} />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="unit">Unit *</Label>
-              <Input id="unit" placeholder="Gallon, Bottle, Piece" {...form.register("unit")} />
+              <Label htmlFor="retail_price_pkr">Selling Price ({sym}) *</Label>
+              <Input id="retail_price_pkr" type="number" step="0.01" className="text-base font-semibold tabular-nums" {...form.register("retail_price_pkr")} />
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="sku">SKU (Unique) *</Label>
-              <Input id="sku" placeholder="SHL-HX7-5W30-4L" className="font-mono" {...form.register("sku")} />
-              {form.formState.errors.sku && (
-                <p className="text-xs text-destructive">{form.formState.errors.sku.message}</p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="internal_barcode">Internal Barcode (Code 128) *</Label>
-              <Input id="internal_barcode" className="font-mono" {...form.register("internal_barcode")} />
-              {form.formState.errors.internal_barcode && (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.internal_barcode.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="manufacturer_barcode">Manufacturer Barcode (Optional)</Label>
-              <Input
-                id="manufacturer_barcode"
-                className="font-mono"
-                placeholder="Scan factory EAN/UPC if available"
-                {...form.register("manufacturer_barcode")}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="supplier_id">Primary Supplier</Label>
-              <Select id="supplier_id" {...form.register("supplier_id")}>
-                <option value="">None</option>
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="purchase_cost_pkr">Purchase Cost ({sym}) *</Label>
-              <Input id="purchase_cost_pkr" type="number" step="0.01" {...form.register("purchase_cost_pkr")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="retail_price_pkr">Retail Selling Price ({sym}) *</Label>
-              <Input id="retail_price_pkr" type="number" step="0.01" {...form.register("retail_price_pkr")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="wholesale_price_pkr">Wholesale Price ({sym})</Label>
-              <Input
-                id="wholesale_price_pkr"
-                type="number"
-                step="0.01"
-                placeholder="Optional"
-                {...form.register("wholesale_price_pkr")}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="min_stock_threshold">Low-Stock Threshold *</Label>
-              <Input id="min_stock_threshold" type="number" {...form.register("min_stock_threshold")} />
-            </div>
+            {/* Live profit estimate */}
+            {(() => {
+              const cost = Number(form.watch("purchase_cost_pkr") || 0);
+              const price = Number(form.watch("retail_price_pkr") || 0);
+              if (price <= 0) return null;
+              const profit = price - cost;
+              const pct = ((profit / price) * 100).toFixed(1);
+              return (
+                <div className="sm:col-span-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                  Profit per unit: {formatPKR(pkrToPaisa(profit), { symbol: sym })} ({pct}% margin)
+                </div>
+              );
+            })()}
 
             {!editing && (
               <div className="space-y-1.5">
-                <Label htmlFor="stock_qty">Opening Stock Qty</Label>
-                <Input id="stock_qty" type="number" {...form.register("stock_qty")} />
+                <Label htmlFor="stock_qty">Starting Stock Qty</Label>
+                <Input id="stock_qty" type="number" className="text-base font-semibold tabular-nums" {...form.register("stock_qty")} />
               </div>
             )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="unit">Unit</Label>
+              <Input id="unit" placeholder="Gallon, Bottle, Piece" {...form.register("unit")} />
+            </div>
+
+            {/* Collapsible Optional / Auto-generated fields */}
+            <details className="sm:col-span-2 rounded-lg border bg-slate-50/70 p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-700 select-none">
+                More Options &amp; Auto Codes{" "}
+                <span className="font-mono font-normal text-slate-500">
+                  (SKU: {form.watch("sku") || "auto"} · Barcode: {form.watch("internal_barcode") || "auto"})
+                </span>
+              </summary>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="sku">SKU (Auto-generated) *</Label>
+                    <button
+                      type="button"
+                      onClick={regenerateSku}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-amber-dark hover:underline"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Regenerate
+                    </button>
+                  </div>
+                  <Input id="sku" placeholder="BAO-4L-001" className="font-mono bg-white" {...form.register("sku")} />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="internal_barcode">Barcode Code 128 (Auto) *</Label>
+                    {!editing && (
+                      <button
+                        type="button"
+                        onClick={regenerateBarcode}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-amber-dark hover:underline"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        Regenerate
+                      </button>
+                    )}
+                  </div>
+                  <Input id="internal_barcode" className="font-mono bg-white" {...form.register("internal_barcode")} />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="manufacturer_barcode">Factory Barcode (Optional)</Label>
+                  <Input
+                    id="manufacturer_barcode"
+                    className="font-mono bg-white"
+                    placeholder="Scan if bottle already has one"
+                    {...form.register("manufacturer_barcode")}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="supplier_id">Primary Supplier</Label>
+                  <Select id="supplier_id" className="bg-white" {...form.register("supplier_id")}>
+                    <option value="">None</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="wholesale_price_pkr">Wholesale Price ({sym})</Label>
+                  <Input
+                    id="wholesale_price_pkr"
+                    type="number"
+                    step="0.01"
+                    className="bg-white"
+                    placeholder="Optional"
+                    {...form.register("wholesale_price_pkr")}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="min_stock_threshold">Low-Stock Alert At</Label>
+                  <Input id="min_stock_threshold" type="number" className="bg-white" {...form.register("min_stock_threshold")} />
+                </div>
+              </div>
+            </details>
 
             <DialogFooter className="sm:col-span-2">
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="accent" disabled={saving}>
-                {saving ? "Saving..." : editing ? "Save Changes" : "Create Product"}
+              <Button type="submit" variant="accent" size="lg" disabled={saving}>
+                {saving ? "Saving..." : editing ? "Save Changes" : "Save & Get Barcode Sticker"}
               </Button>
             </DialogFooter>
           </form>
@@ -701,30 +854,78 @@ function ProductsContent() {
         </DialogContent>
       </Dialog>
 
-      {/* Barcode Quick Preview Dialog */}
+      {/* Barcode Sticker Download Dialog */}
       <Dialog open={!!barcodePreview} onOpenChange={(open) => !open && setBarcodePreview(null)}>
-        <DialogContent className="max-w-sm text-center">
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{barcodePreview?.name}</DialogTitle>
             <DialogDescription>
-              {barcodePreview?.brand} · {barcodePreview?.size_spec} · SKU: {barcodePreview?.sku}
+              {barcodePreview?.brand} · {barcodePreview?.size_spec} · SKU: <span className="font-mono font-semibold">{barcodePreview?.sku}</span>
             </DialogDescription>
           </DialogHeader>
           {barcodePreview && (
-            <div className="flex flex-col items-center rounded-lg border bg-white p-4">
-              <Code128Barcode value={barcodePreview.internal_barcode} width={2} height={64} />
-              <p className="mt-2 text-sm font-bold tabular-nums">
-                {formatPKR(barcodePreview.retail_price_paisa, { symbol: sym })}
+            <div className="space-y-4">
+              <div className="flex flex-col items-center rounded-lg border-2 border-dashed border-slate-300 bg-white p-4 text-center">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {settings.shop_name}
+                </p>
+                <p className="mt-0.5 text-sm font-bold text-brand-navy">
+                  {barcodePreview.name} ({barcodePreview.size_spec})
+                </p>
+                <Code128Barcode value={barcodePreview.internal_barcode} width={2} height={64} />
+                <div className="mt-1.5 flex w-full items-center justify-between text-xs font-semibold text-slate-700">
+                  <span className="font-mono">SKU: {barcodePreview.sku}</span>
+                  <span className="tabular-nums text-brand-navy">
+                    {formatPKR(barcodePreview.retail_price_paisa, { symbol: sym })}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-end gap-2">
+                <div className="flex-1 space-y-1">
+                  <Label htmlFor="quick-sticker-qty">Number of Stickers (A4 PDF)</Label>
+                  <Input
+                    id="quick-sticker-qty"
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={stickerQty}
+                    onChange={(e) => setStickerQty(Math.max(1, Number(e.target.value)))}
+                    className="tabular-nums"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="accent"
+                  onClick={() => handleDownloadStickerPdf(barcodePreview, stickerQty)}
+                >
+                  <FileDown className="h-4 w-4" />
+                  Download Sticker PDF
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleDownloadSinglePng(barcodePreview)}
+                >
+                  <ImageDown className="h-4 w-4" />
+                  Download Sticker PNG
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href={`/barcodes?product=${barcodePreview.id}`}>
+                    Mix on A4 Sheet
+                  </Link>
+                </Button>
+              </div>
+
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                Give the downloaded PDF or PNG to any local printing shop and ask for{" "}
+                <strong>matte white adhesive sticker paper</strong> at <strong>100% Actual Size</strong>.
               </p>
             </div>
           )}
-          <DialogFooter className="sm:justify-center">
-            <Button asChild variant="accent">
-              <Link href={`/barcodes?product=${barcodePreview?.id ?? ""}`}>
-                Print Sticker Sheet
-              </Link>
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 

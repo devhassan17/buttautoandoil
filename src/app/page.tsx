@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
-  BarChart3,
+  Barcode,
   Boxes,
   PackagePlus,
   Receipt,
@@ -85,41 +85,50 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header + Quick Actions */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-brand-navy">Shop Overview</h1>
-          <p className="text-sm text-muted-foreground">
-            Live daily summary for {settings.shop_name} — Asia/Karachi (PKT)
-          </p>
-        </div>
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-brand-navy">
+          Welcome back — {settings.shop_name}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Tap a button below to start a sale, add a product, or print barcode stickers.
+        </p>
+      </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="accent" size="default">
-            <Link href="/pos">
-              <ShoppingCart className="h-4 w-4" />
-              New Sale
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/products?new=1">
-              <PackagePlus className="h-4 w-4" />
-              Add Product
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/inventory?tab=receive">
-              <Boxes className="h-4 w-4" />
-              Receive Stock
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/reports">
-              <BarChart3 className="h-4 w-4" />
-              View Reports
-            </Link>
-          </Button>
-        </div>
+      {/* Big Easy Quick Actions */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Link
+          href="/pos"
+          className="flex flex-col items-center justify-center gap-2 rounded-xl bg-brand-amber p-5 text-center text-white shadow-sm transition hover:bg-brand-amber-dark"
+        >
+          <ShoppingCart className="h-7 w-7" />
+          <span className="text-base font-bold">New Sale (POS)</span>
+          <span className="text-[11px] text-amber-100">Scan &amp; print bill</span>
+        </Link>
+        <Link
+          href="/products?new=1"
+          className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-slate-200 bg-white p-5 text-center text-brand-navy shadow-sm transition hover:border-brand-amber"
+        >
+          <PackagePlus className="h-7 w-7 text-brand-amber-dark" />
+          <span className="text-base font-bold">Add Product</span>
+          <span className="text-[11px] text-muted-foreground">Auto SKU &amp; barcode</span>
+        </Link>
+        <Link
+          href="/barcodes"
+          className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-slate-200 bg-white p-5 text-center text-brand-navy shadow-sm transition hover:border-brand-amber"
+        >
+          <Barcode className="h-7 w-7 text-brand-navy" />
+          <span className="text-base font-bold">Print Stickers</span>
+          <span className="text-[11px] text-muted-foreground">Download A4 PDF</span>
+        </Link>
+        <Link
+          href="/inventory?tab=receive"
+          className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-slate-200 bg-white p-5 text-center text-brand-navy shadow-sm transition hover:border-brand-amber"
+        >
+          <Boxes className="h-7 w-7 text-emerald-700" />
+          <span className="text-base font-bold">Add Stock</span>
+          <span className="text-[11px] text-muted-foreground">Receive supplier bill</span>
+        </Link>
       </div>
 
       {/* KPI Cards */}

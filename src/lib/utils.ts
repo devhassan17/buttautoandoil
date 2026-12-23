@@ -45,6 +45,33 @@ export function generateNextInternalBarcode(existingBarcodes: string[]): string 
   return `BAO${String(maxNum + 1).padStart(6, "0")}`;
 }
 
+export function generateNextSku(
+  existingSkus: string[],
+  brand = "",
+  size = ""
+): string {
+  const existingSet = new Set(existingSkus.map((s) => s.trim().toUpperCase()));
+  const cleanPart = (val: string, maxLen: number) =>
+    val
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "")
+      .slice(0, maxLen);
+
+  const brandPart = cleanPart(brand, 4);
+  const sizePart = cleanPart(size, 5);
+  const prefix = [brandPart || "BAO", sizePart].filter(Boolean).join("-");
+
+  let seq = 1;
+  while (seq < 100000) {
+    const candidate = `${prefix}-${String(seq).padStart(3, "0")}`;
+    if (!existingSet.has(candidate)) {
+      return candidate;
+    }
+    seq += 1;
+  }
+  return `BAO-${Date.now().toString().slice(-6)}`;
+}
+
 export function escapeCsvCell(value: unknown): string {
   const str = String(value ?? "");
   if (/[",\n\r]/.test(str)) {

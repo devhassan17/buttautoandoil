@@ -47,7 +47,11 @@ function InventoryContent() {
   const sym = settings.currency_symbol;
 
   const [tab, setTab] = useState<"receive" | "movements" | "history">(
-    searchParams.get("tab") === "receive" ? "receive" : "movements"
+    searchParams.get("tab") === "movements"
+      ? "movements"
+      : searchParams.get("tab") === "history"
+        ? "history"
+        : "receive"
   );
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);

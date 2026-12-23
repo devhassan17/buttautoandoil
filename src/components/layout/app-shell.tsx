@@ -39,16 +39,16 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/pos", label: "POS Checkout", icon: ShoppingCart, highlight: true },
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/products", label: "Products", icon: Package },
-  { href: "/barcodes", label: "Barcode Labels", icon: Barcode },
-  { href: "/inventory", label: "Inventory & Stock", icon: Boxes },
-  { href: "/customers", label: "Customers & Credit", icon: Users },
+  { href: "/pos", label: "Sell (POS)", icon: ShoppingCart, highlight: true },
+  { href: "/", label: "Home", icon: LayoutDashboard },
+  { href: "/products", label: "Products & Prices", icon: Package },
+  { href: "/barcodes", label: "Print Stickers", icon: Barcode },
+  { href: "/inventory", label: "Add Stock", icon: Boxes },
+  { href: "/customers", label: "Customers (Udhar)", icon: Users },
   { href: "/suppliers", label: "Suppliers", icon: Truck },
-  { href: "/reports", label: "Reports & Profit", icon: BarChart3 },
-  { href: "/sync", label: "Offline Queue", icon: RefreshCw },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/reports", label: "Profit & Reports", icon: BarChart3 },
+  { href: "/sync", label: "Sync Status", icon: RefreshCw },
+  { href: "/settings", label: "Shop Settings", icon: Settings },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

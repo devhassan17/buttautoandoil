@@ -165,11 +165,16 @@ export default function PosCheckoutPage() {
     [settings.allow_negative_stock]
   );
 
-  // Handles USB HID barcode scanner Enter key (NEVER completes checkout!)
+  // Handles USB HID barcode scanner Enter key (when input has text, adds item; when EMPTY, completes valid sale)
   const handleBarcodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const raw = scanInput.trim();
-    if (!raw) return;
+    if (!raw) {
+      if (canCompleteSale && !receiptSale && !historyOpen) {
+        void handleCompleteSale();
+      }
+      return;
+    }
 
     const lower = raw.toLowerCase();
     // Exact match priority: internal barcode -> manufacturer barcode -> SKU
@@ -419,6 +424,14 @@ export default function PosCheckoutPage() {
         } else if (historyOpen) {
           setHistoryOpen(false);
         }
+      } else if (e.key === "Enter" && canCompleteSale && !receiptSale && !historyOpen) {
+        const el = document.activeElement;
+        const tag = (el?.tagName ?? "").toLowerCase();
+        // Skip buttons/links/selects/textareas and skip inputs (handled explicitly by barcode & cash inputs)
+        if (!["button", "a", "select", "textarea", "input"].includes(tag)) {
+          e.preventDefault();
+          void handleCompleteSale();
+        }
       } else if (e.key === "Delete" && selectedProductId) {
         const tag = (document.activeElement?.tagName ?? "").toLowerCase();
         if (tag !== "input" && tag !== "textarea" && tag !== "select") {
@@ -629,10 +642,14 @@ export default function PosCheckoutPage() {
             {/* Cart Items */}
             <div className="max-h-[340px] min-h-[160px] overflow-y-auto divide-y px-3">
               {cart.length === 0 ? (
-                <div className="flex h-40 flex-col items-center justify-center text-center text-muted-foreground">
+                <div className="flex h-40 flex-col items-center justify-center px-4 text-center text-muted-foreground">
                   <Barcode className="h-8 w-8 text-slate-300 mb-2" />
-                  <p className="text-sm font-medium">Cart is empty</p>
-                  <p className="text-xs">Scan a product barcode or tap an item tile.</p>
+                  <p className="text-sm font-semibold text-slate-700">Ready to sell</p>
+                  <p className="mt-1 text-xs leading-relaxed">
+                    1. Scan barcode or tap a product<br />
+                    2. Tap <strong>Exact Amount</strong> or enter cash<br />
+                    3. Press <strong>Complete Sale (F4)</strong>
+                  </p>
                 </div>
               ) : (
                 cart.map((item) => {
@@ -832,12 +849,12 @@ export default function PosCheckoutPage() {
                     </Label>
                     <button
                       type="button"
-                      className="text-[11px] font-semibold text-brand-amber-dark hover:underline"
+                      className="rounded-md bg-brand-amber/15 px-2.5 py-1 text-xs font-bold text-brand-amber-dark hover:bg-brand-amber/25"
                       onClick={() =>
                         setAmountReceivedPkr(paisaToInputString(totals.total_paisa))
                       }
                     >
-                      Exact Amount
+                      Exact {totals.total_paisa > 0 ? formatPKR(totals.total_paisa, { symbol: sym }) : "Amount"}
                     </button>
                   </div>
                   <Input
@@ -848,6 +865,12 @@ export default function PosCheckoutPage() {
                     placeholder="0"
                     value={amountReceivedPkr}
                     onChange={(e) => setAmountReceivedPkr(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && canCompleteSale && !receiptSale && !historyOpen) {
+                        e.preventDefault();
+                        void handleCompleteSale();
+                      }
+                    }}
                     className="h-11 bg-white text-right text-lg font-bold tabular-nums"
                   />
 
@@ -913,8 +936,10 @@ export default function PosCheckoutPage() {
               >
                 <CheckCircle2 className="h-5 w-5" />
                 {submitting
-                  ? "Processing Sale..."
-                  : `Complete Sale (F4)`}
+                  ? "Saving Sale..."
+                  : totals.total_paisa > 0
+                    ? `Complete Sale · ${formatPKR(totals.total_paisa, { symbol: sym })} (Enter / F4)`
+                    : "Complete Sale (Enter / F4)"}
               </Button>
             </div>
           </Card>

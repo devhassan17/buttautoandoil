@@ -140,7 +140,7 @@ export default function CustomersPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-brand-navy">
-            Customers & Credit Ledger
+            Customers (Udhar)
           </h1>
           <p className="text-sm text-muted-foreground">
             Total outstanding receivables:{" "}
