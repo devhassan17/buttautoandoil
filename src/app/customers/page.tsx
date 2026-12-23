@@ -3,10 +3,11 @@
 import React, { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BookOpen, CreditCard, Search, UserPlus } from "lucide-react";
+import { BookOpen, CreditCard, Edit3, Search, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/app-provider";
 import {
+  deleteCustomer,
   fetchCustomerLedger,
   recordCustomerPayment,
   upsertCustomer,
@@ -44,6 +45,8 @@ export default function CustomersPage() {
 
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
   const [payTarget, setPayTarget] = useState<Customer | null>(null);
   const [payAmountPkr, setPayAmountPkr] = useState("");
   const [payMethod, setPayMethod] = useState<TenderMethod>("cash");
@@ -58,17 +61,40 @@ export default function CustomersPage() {
     defaultValues: { name: "", phone: "", notes: "", credit_limit_pkr: "" as string | number | null },
   });
 
+  const activeCustomers = useMemo(
+    () => customers.filter((c) => c.is_active !== false),
+    [customers]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return customers;
-    return customers.filter(
+    if (!q) return activeCustomers;
+    return activeCustomers.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         (c.phone?.toLowerCase().includes(q) ?? false)
     );
-  }, [customers, query]);
+  }, [activeCustomers, query]);
 
-  const totalReceivables = customers.reduce((sum, c) => sum + Math.max(0, c.balance_paisa), 0);
+  const totalReceivables = activeCustomers.reduce((sum, c) => sum + Math.max(0, c.balance_paisa), 0);
+
+  const openAddCustomer = () => {
+    setEditingCustomer(null);
+    form.reset({ name: "", phone: "", notes: "", credit_limit_pkr: "" });
+    setAddOpen(true);
+  };
+
+  const openEditCustomer = (c: Customer) => {
+    setEditingCustomer(c);
+    form.reset({
+      name: c.name,
+      phone: c.phone ?? "",
+      notes: c.notes ?? "",
+      credit_limit_pkr:
+        c.credit_limit_paisa !== null ? paisaToInputString(c.credit_limit_paisa) : "",
+    });
+    setAddOpen(true);
+  };
 
   const onSaveCustomer = async (values: {
     name: string;
@@ -79,6 +105,7 @@ export default function CustomersPage() {
     setSaving(true);
     try {
       await upsertCustomer({
+        id: editingCustomer?.id,
         name: values.name,
         phone: values.phone?.trim() || null,
         notes: values.notes?.trim() || null,
@@ -88,11 +115,31 @@ export default function CustomersPage() {
             : pkrToPaisa(values.credit_limit_pkr),
       });
       await refreshData();
-      toast.success("Customer added.");
+      toast.success(editingCustomer ? "Customer updated." : "Customer added.");
       setAddOpen(false);
+      setEditingCustomer(null);
       form.reset();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save customer.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmDeleteCustomer = async () => {
+    if (!deleteTarget) return;
+    setSaving(true);
+    try {
+      const outcome = await deleteCustomer(deleteTarget.id);
+      await refreshData();
+      toast.success(
+        outcome === "deleted"
+          ? `Deleted "${deleteTarget.name}".`
+          : `Hidden "${deleteTarget.name}" (past bills kept safely in history).`
+      );
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not delete customer.");
     } finally {
       setSaving(false);
     }
@@ -149,7 +196,7 @@ export default function CustomersPage() {
             </strong>
           </p>
         </div>
-        <Button variant="accent" onClick={() => setAddOpen(true)}>
+        <Button variant="accent" onClick={openAddCustomer}>
           <UserPlus className="h-4 w-4" />
           Add Customer
         </Button>
@@ -204,7 +251,7 @@ export default function CustomersPage() {
                     )}
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-1.5">
+                    <div className="flex justify-end gap-1">
                       <Button variant="outline" size="sm" onClick={() => openLedger(c)}>
                         <BookOpen className="h-3.5 w-3.5" />
                         Ledger
@@ -222,6 +269,23 @@ export default function CustomersPage() {
                           Receive Payment
                         </Button>
                       )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Edit customer"
+                        onClick={() => openEditCustomer(c)}
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Delete customer"
+                        onClick={() => setDeleteTarget(c)}
+                        className="text-slate-500 hover:bg-red-50 hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -231,11 +295,17 @@ export default function CustomersPage() {
         </CardContent>
       </Card>
 
-      {/* Add Customer Dialog */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+      {/* Add / Edit Customer Dialog */}
+      <Dialog
+        open={addOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) setEditingCustomer(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Customer Account</DialogTitle>
+            <DialogTitle>{editingCustomer ? "Edit Customer" : "Add Customer Account"}</DialogTitle>
             <DialogDescription>Track workshop accounts, credit sales, and payments.</DialogDescription>
           </DialogHeader>
           <form onSubmit={form.handleSubmit(onSaveCustomer)} className="space-y-4">
@@ -260,10 +330,43 @@ export default function CustomersPage() {
                 Cancel
               </Button>
               <Button type="submit" variant="accent" disabled={saving}>
-                Save Customer
+                {saving ? "Saving..." : editingCustomer ? "Save Changes" : "Save Customer"}
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Customer Confirmation Dialog */}
+      <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete Customer?</DialogTitle>
+            <DialogDescription>
+              {deleteTarget && deleteTarget.balance_paisa > 0 ? (
+                <>
+                  <strong>{deleteTarget.name}</strong> still owes{" "}
+                  <strong>{formatPKR(deleteTarget.balance_paisa, { symbol: sym })}</strong>. Receive payment first before deleting.
+                </>
+              ) : (
+                <>
+                  Remove <strong>{deleteTarget?.name}</strong> from your customer list? If they have past bills, they will be safely hidden so your sales records stay accurate.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={saving || (deleteTarget?.balance_paisa ?? 0) > 0}
+              onClick={handleConfirmDeleteCustomer}
+            >
+              {saving ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

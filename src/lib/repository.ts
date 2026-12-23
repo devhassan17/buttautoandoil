@@ -555,6 +555,54 @@ export async function upsertCustomer(input: {
   return data as Customer;
 }
 
+export async function deleteCustomer(id: string): Promise<"deleted" | "archived"> {
+  if (isDemoMode()) {
+    const s = loadDemoState();
+    const cust = s.customers.find((c) => c.id === id);
+    if (!cust) throw new Error("Customer not found.");
+    if (cust.balance_paisa !== 0) {
+      throw new Error("Cannot delete a customer with an unpaid balance. Receive payment first.");
+    }
+    const hasHistory =
+      s.sales.some((x) => x.customer_id === id) ||
+      s.customer_ledger.some((l) => l.customer_id === id);
+    if (hasHistory) {
+      cust.is_active = false;
+      cust.updated_at = new Date().toISOString();
+      saveDemoState(s);
+      return "archived";
+    }
+    s.customers = s.customers.filter((c) => c.id !== id);
+    saveDemoState(s);
+    return "deleted";
+  }
+
+  const supabase = createClient();
+  const { data: cust, error: loadErr } = await supabase
+    .from("customers")
+    .select("balance_paisa")
+    .eq("id", id)
+    .single();
+  if (loadErr) throw loadErr;
+  if ((cust?.balance_paisa ?? 0) !== 0) {
+    throw new Error("Cannot delete a customer with an unpaid balance. Receive payment first.");
+  }
+
+  const { error } = await supabase.from("customers").delete().eq("id", id);
+  if (!error) return "deleted";
+
+  // If referenced by historical sales/ledger/payments, safely archive instead of corrupting history
+  if (error.code === "23503") {
+    const { error: archErr } = await supabase
+      .from("customers")
+      .update({ is_active: false })
+      .eq("id", id);
+    if (archErr) throw archErr;
+    return "archived";
+  }
+  throw error;
+}
+
 export async function recordCustomerPayment(input: {
   customer_id: string;
   amount_paisa: number;
@@ -641,6 +689,53 @@ export async function upsertSupplier(input: {
   const { data, error } = await supabase.from("suppliers").insert(input).select().single();
   if (error) throw error;
   return data as Supplier;
+}
+
+export async function deleteSupplier(id: string): Promise<"deleted" | "archived"> {
+  if (isDemoMode()) {
+    const s = loadDemoState();
+    const sup = s.suppliers.find((x) => x.id === id);
+    if (!sup) throw new Error("Supplier not found.");
+    if (sup.payable_balance_paisa !== 0) {
+      throw new Error("Cannot delete a supplier with an unpaid payable balance. Record payment first.");
+    }
+    const hasHistory =
+      s.purchases.some((p) => p.supplier_id === id) ||
+      s.supplier_ledger.some((l) => l.supplier_id === id);
+    if (hasHistory) {
+      sup.is_active = false;
+      sup.updated_at = new Date().toISOString();
+      saveDemoState(s);
+      return "archived";
+    }
+    s.suppliers = s.suppliers.filter((x) => x.id !== id);
+    saveDemoState(s);
+    return "deleted";
+  }
+
+  const supabase = createClient();
+  const { data: sup, error: loadErr } = await supabase
+    .from("suppliers")
+    .select("payable_balance_paisa")
+    .eq("id", id)
+    .single();
+  if (loadErr) throw loadErr;
+  if ((sup?.payable_balance_paisa ?? 0) !== 0) {
+    throw new Error("Cannot delete a supplier with an unpaid payable balance. Record payment first.");
+  }
+
+  const { error } = await supabase.from("suppliers").delete().eq("id", id);
+  if (!error) return "deleted";
+
+  if (error.code === "23503") {
+    const { error: archErr } = await supabase
+      .from("suppliers")
+      .update({ is_active: false })
+      .eq("id", id);
+    if (archErr) throw archErr;
+    return "archived";
+  }
+  throw error;
 }
 
 export async function recordSupplierPayment(input: {

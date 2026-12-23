@@ -1,12 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CreditCard, Truck, Plus } from "lucide-react";
+import { CreditCard, Edit3, Plus, Trash2, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/app-provider";
-import { recordSupplierPayment, upsertSupplier } from "@/lib/repository";
+import {
+  deleteSupplier,
+  recordSupplierPayment,
+  upsertSupplier,
+} from "@/lib/repository";
 import { formatPKR, paisaToInputString, pkrToPaisa } from "@/lib/money";
 import { supplierSchema } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
@@ -37,6 +41,8 @@ export default function SuppliersPage() {
   const sym = settings.currency_symbol;
 
   const [addOpen, setAddOpen] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Supplier | null>(null);
   const [payTarget, setPayTarget] = useState<Supplier | null>(null);
   const [payAmountPkr, setPayAmountPkr] = useState("");
   const [payNotes, setPayNotes] = useState("");
@@ -47,7 +53,30 @@ export default function SuppliersPage() {
     defaultValues: { name: "", contact_person: "", phone: "", address: "", notes: "" },
   });
 
-  const totalPayables = suppliers.reduce((sum, s) => sum + Math.max(0, s.payable_balance_paisa), 0);
+  const activeSuppliers = useMemo(
+    () => suppliers.filter((s) => s.is_active !== false),
+    [suppliers]
+  );
+
+  const totalPayables = activeSuppliers.reduce((sum, s) => sum + Math.max(0, s.payable_balance_paisa), 0);
+
+  const openAddSupplier = () => {
+    setEditingSupplier(null);
+    form.reset({ name: "", contact_person: "", phone: "", address: "", notes: "" });
+    setAddOpen(true);
+  };
+
+  const openEditSupplier = (s: Supplier) => {
+    setEditingSupplier(s);
+    form.reset({
+      name: s.name,
+      contact_person: s.contact_person ?? "",
+      phone: s.phone ?? "",
+      address: s.address ?? "",
+      notes: s.notes ?? "",
+    });
+    setAddOpen(true);
+  };
 
   const onSaveSupplier = async (values: {
     name: string;
@@ -59,6 +88,7 @@ export default function SuppliersPage() {
     setSaving(true);
     try {
       await upsertSupplier({
+        id: editingSupplier?.id,
         name: values.name,
         contact_person: values.contact_person?.trim() || null,
         phone: values.phone?.trim() || null,
@@ -66,11 +96,31 @@ export default function SuppliersPage() {
         notes: values.notes?.trim() || null,
       });
       await refreshData();
-      toast.success("Supplier added.");
+      toast.success(editingSupplier ? "Supplier updated." : "Supplier added.");
       setAddOpen(false);
+      setEditingSupplier(null);
       form.reset();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save supplier.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmDeleteSupplier = async () => {
+    if (!deleteTarget) return;
+    setSaving(true);
+    try {
+      const outcome = await deleteSupplier(deleteTarget.id);
+      await refreshData();
+      toast.success(
+        outcome === "deleted"
+          ? `Deleted "${deleteTarget.name}".`
+          : `Hidden "${deleteTarget.name}" (past purchase history kept safely).`
+      );
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not delete supplier.");
     } finally {
       setSaving(false);
     }
@@ -112,7 +162,7 @@ export default function SuppliersPage() {
             </strong>
           </p>
         </div>
-        <Button variant="accent" onClick={() => setAddOpen(true)}>
+        <Button variant="accent" onClick={openAddSupplier}>
           <Plus className="h-4 w-4" />
           Add Supplier
         </Button>
@@ -131,7 +181,7 @@ export default function SuppliersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {suppliers.map((s) => (
+              {activeSuppliers.map((s) => (
                 <TableRow key={s.id}>
                   <TableCell>
                     <p className="flex items-center gap-2 font-semibold text-brand-navy">
@@ -155,19 +205,38 @@ export default function SuppliersPage() {
                     )}
                   </TableCell>
                   <TableCell className="text-right">
-                    {s.payable_balance_paisa > 0 && (
+                    <div className="flex justify-end gap-1">
+                      {s.payable_balance_paisa > 0 && (
+                        <Button
+                          variant="accent"
+                          size="sm"
+                          onClick={() => {
+                            setPayTarget(s);
+                            setPayAmountPkr(paisaToInputString(s.payable_balance_paisa));
+                          }}
+                        >
+                          <CreditCard className="h-3.5 w-3.5" />
+                          Pay Supplier
+                        </Button>
+                      )}
                       <Button
-                        variant="accent"
-                        size="sm"
-                        onClick={() => {
-                          setPayTarget(s);
-                          setPayAmountPkr(paisaToInputString(s.payable_balance_paisa));
-                        }}
+                        variant="ghost"
+                        size="icon"
+                        title="Edit supplier"
+                        onClick={() => openEditSupplier(s)}
                       >
-                        <CreditCard className="h-3.5 w-3.5" />
-                        Pay Supplier
+                        <Edit3 className="h-4 w-4" />
                       </Button>
-                    )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        title="Delete supplier"
+                        onClick={() => setDeleteTarget(s)}
+                        className="text-slate-500 hover:bg-red-50 hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -176,10 +245,16 @@ export default function SuppliersPage() {
         </CardContent>
       </Card>
 
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+      <Dialog
+        open={addOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) setEditingSupplier(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Supplier / Distributor</DialogTitle>
+            <DialogTitle>{editingSupplier ? "Edit Supplier" : "Add Supplier / Distributor"}</DialogTitle>
             <DialogDescription>Keep oil and filter distributor contacts & payables organized.</DialogDescription>
           </DialogHeader>
           <form onSubmit={form.handleSubmit(onSaveSupplier)} className="space-y-4">
@@ -208,10 +283,43 @@ export default function SuppliersPage() {
                 Cancel
               </Button>
               <Button type="submit" variant="accent" disabled={saving}>
-                Save Supplier
+                {saving ? "Saving..." : editingSupplier ? "Save Changes" : "Save Supplier"}
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Supplier Confirmation Dialog */}
+      <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete Supplier?</DialogTitle>
+            <DialogDescription>
+              {deleteTarget && deleteTarget.payable_balance_paisa > 0 ? (
+                <>
+                  You still owe <strong>{deleteTarget.name}</strong>{" "}
+                  <strong>{formatPKR(deleteTarget.payable_balance_paisa, { symbol: sym })}</strong>. Record payment first before deleting.
+                </>
+              ) : (
+                <>
+                  Remove <strong>{deleteTarget?.name}</strong> from your supplier list? If they have past purchase invoices, they will be safely hidden so your records stay accurate.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={saving || (deleteTarget?.payable_balance_paisa ?? 0) > 0}
+              onClick={handleConfirmDeleteSupplier}
+            >
+              {saving ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
