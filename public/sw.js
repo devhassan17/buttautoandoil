@@ -1,5 +1,5 @@
 /* Butt Auto & Oil POS — Service Worker for Offline App Shell Caching */
-const CACHE_NAME = "butt-auto-pos-v1";
+const CACHE_NAME = "butt-auto-pos-v2";
 const APP_SHELL_URLS = [
   "/",
   "/pos",
@@ -12,7 +12,11 @@ const APP_SHELL_URLS = [
   "/settings",
   "/sync",
   "/manifest.webmanifest",
-  "/icons/icon.svg",
+  "/icons/logo.png",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png",
+  "/icons/apple-touch-icon.png",
 ];
 
 self.addEventListener("install", (event) => {

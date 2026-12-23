@@ -8,7 +8,6 @@ import {
   Barcode,
   Boxes,
   CloudOff,
-  Droplet,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -134,9 +133,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col bg-brand-navy text-slate-200">
       {/* Brand Lockup */}
-      <div className="flex h-16 items-center gap-3 border-b border-slate-800 px-4">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-amber text-white shadow-sm">
-          <Droplet className="h-5 w-5 fill-current" />
+      <div className="flex h-16 items-center gap-3 border-b border-slate-800 px-3.5">
+        <div className="flex h-11 w-12 shrink-0 items-center justify-center rounded-lg bg-white p-1 shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/logo.png"
+            alt={settings.shop_name}
+            className="h-full w-full object-contain"
+          />
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-bold tracking-tight text-white">
@@ -280,6 +284,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
 
           <div className="flex min-w-0 items-center gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icons/logo.png"
+              alt={settings.shop_name}
+              className="h-7 w-auto shrink-0 object-contain lg:hidden"
+            />
             <span className="truncate text-sm font-bold text-brand-navy">
               {settings.shop_name}
             </span>

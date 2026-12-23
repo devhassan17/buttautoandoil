@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Droplet, Lock, ShieldCheck } from "lucide-react";
+import { Lock, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { loginSchema } from "@/lib/validators";
@@ -59,14 +59,17 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-brand-navy p-4">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-amber text-white shadow-lg">
-          <Droplet className="h-7 w-7 fill-current" />
+      <div className="mb-6 flex flex-col items-center text-center">
+        <div className="mb-3 rounded-2xl bg-white p-3 shadow-2xl">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/logo.png"
+            alt="Butt Auto & Oil"
+            className="h-24 w-auto object-contain"
+          />
         </div>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Butt Auto & Oil</h1>
-          <p className="text-xs text-slate-400">Barcode POS & Inventory · Lahore, Pakistan</p>
-        </div>
+        <h1 className="text-xl font-bold tracking-tight text-white">Butt Auto & Oil</h1>
+        <p className="text-xs text-slate-400">Barcode POS & Inventory · Lahore, Pakistan</p>
       </div>
 
       <Card className="w-full max-w-md border-slate-700 bg-white shadow-2xl">

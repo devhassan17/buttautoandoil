@@ -126,7 +126,7 @@ export function createInitialDemoState(): DemoStoreState {
     id: 1,
     shop_name: "Butt Auto & Oil",
     shop_tagline: "Genuine Engine Oils, Lubricants & Auto Filters",
-    address: "Main McLeod Road, Auto Market, Lahore, Pakistan",
+    address: "Near Shell Petrol Pump, Fruit Market, Lahore, Punjab, Pakistan",
     phone: "+92 300 0000000",
     receipt_paper_width: 80,
     receipt_footer: "Thank you for visiting Butt Auto & Oil! Exchange within 3 days with receipt & unbroken seal.",

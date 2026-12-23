@@ -29,6 +29,16 @@ export function ThermalReceipt({ sale, settings, paperWidth }: ThermalReceiptPro
     >
       {/* Shop Header */}
       <div className="text-center border-b border-dashed border-black pb-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/icons/logo.png"
+          alt={settings.shop_name}
+          className={
+            is58
+              ? "mx-auto mb-1 h-12 w-auto object-contain grayscale contrast-150"
+              : "mx-auto mb-1.5 h-16 w-auto object-contain grayscale contrast-150"
+          }
+        />
         <p className={is58 ? "text-xs font-bold uppercase" : "text-sm font-bold uppercase"}>
           {settings.shop_name}
         </p>
