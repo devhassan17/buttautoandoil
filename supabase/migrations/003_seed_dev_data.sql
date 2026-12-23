@@ -7,7 +7,7 @@
 --
 --   UPDATE public.profiles
 --   SET role = 'owner', is_active = true
---   WHERE email = 'owner@buttautoandoil.pk';
+--   WHERE email = 'buttautooil@gmail.com';
 --
 -- All prices below are in paisa (PKR * 100).
 -- =============================================================================

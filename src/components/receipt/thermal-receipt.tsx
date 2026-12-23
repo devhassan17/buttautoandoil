@@ -44,6 +44,7 @@ export function ThermalReceipt({ sale, settings, paperWidth }: ThermalReceiptPro
         </p>
         <p className="text-[9px] text-neutral-700">{settings.address}</p>
         <p className="text-[9px]">Tel: {settings.phone}</p>
+        <p className="text-[9px]">Email: buttautooil@gmail.com</p>
       </div>
 
       {/* Receipt Metadata */}
@@ -57,7 +58,7 @@ export function ThermalReceipt({ sale, settings, paperWidth }: ThermalReceiptPro
           <span>{formatPKTDateTime(sale.created_at)}</span>
         </div>
         <div className="flex justify-between">
-          <span>Cashier:</span>
+          <span>Served by:</span>
           <span>{sale.cashier_name_snapshot}</span>
         </div>
         {sale.customer_name_snapshot && (

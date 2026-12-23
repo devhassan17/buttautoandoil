@@ -35,7 +35,6 @@ interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  ownerOnly?: boolean;
   highlight?: boolean;
 }
 
@@ -44,12 +43,12 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/products", label: "Products", icon: Package },
   { href: "/barcodes", label: "Barcode Labels", icon: Barcode },
-  { href: "/inventory", label: "Inventory & Stock", icon: Boxes, ownerOnly: true },
+  { href: "/inventory", label: "Inventory & Stock", icon: Boxes },
   { href: "/customers", label: "Customers & Credit", icon: Users },
-  { href: "/suppliers", label: "Suppliers", icon: Truck, ownerOnly: true },
-  { href: "/reports", label: "Reports & Profit", icon: BarChart3, ownerOnly: true },
+  { href: "/suppliers", label: "Suppliers", icon: Truck },
+  { href: "/reports", label: "Reports & Profit", icon: BarChart3 },
   { href: "/sync", label: "Offline Queue", icon: RefreshCw },
-  { href: "/settings", label: "Settings", icon: Settings, ownerOnly: true },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -61,7 +60,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     demoMode,
     connectionState,
     offlineQueue,
-    setLocalDemoRole,
   } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [todayLabel, setTodayLabel] = useState("");
@@ -74,8 +72,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  const role = profile?.role ?? "cashier";
-  const visibleNav = NAV_ITEMS.filter((item) => !item.ownerOnly || role === "owner");
   const pendingCount = offlineQueue.length;
 
   const handleLogout = async () => {
@@ -159,7 +155,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Navigation Links */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Main navigation">
-        {visibleNav.map((item) => {
+        {NAV_ITEMS.map((item) => {
           const isActive =
             item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           const Icon = item.icon;
@@ -188,7 +184,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      {/* Demo mode role switcher (clearly labeled; hidden when Supabase Auth is active) */}
+      {/* Demo mode notice (hidden when Supabase Auth is active) */}
       {demoMode && (
         <div className="mx-3 mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-300">
@@ -196,34 +192,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             Local Demo Mode
           </div>
           <p className="mt-1 text-[11px] leading-snug text-slate-300">
-            Connect Supabase env vars for live multi-device auth & DB.
+            Connect Supabase env vars for live cloud database &amp; auth.
           </p>
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setLocalDemoRole("owner")}
-              className={cn(
-                "rounded px-2 py-1 text-[11px] font-semibold transition",
-                role === "owner"
-                  ? "bg-brand-amber text-white"
-                  : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-              )}
-            >
-              Owner
-            </button>
-            <button
-              type="button"
-              onClick={() => setLocalDemoRole("cashier")}
-              className={cn(
-                "rounded px-2 py-1 text-[11px] font-semibold transition",
-                role === "cashier"
-                  ? "bg-brand-amber text-white"
-                  : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-              )}
-            >
-              Cashier
-            </button>
-          </div>
         </div>
       )}
 
@@ -232,11 +202,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mb-2 flex items-center justify-between px-2">
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-white">
-              {profile?.full_name ?? "Loading..."}
+              {profile?.full_name ?? "Admin"}
             </p>
-            <p className="text-[11px] capitalize text-slate-400">
-              {role === "owner" ? "Owner / Admin" : "Cashier"}
-            </p>
+            <p className="text-[11px] text-slate-400">Admin</p>
           </div>
         </div>
         <Button
@@ -307,7 +275,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {profile?.full_name ?? "Staff"}
                 </p>
                 <p className="mt-0.5 text-[10px] uppercase tracking-wide text-slate-500">
-                  {role === "owner" ? "Owner" : "Cashier"}
+                  Admin
                 </p>
               </div>
             </div>

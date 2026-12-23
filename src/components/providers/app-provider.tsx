@@ -56,7 +56,6 @@ interface AppContextValue {
   syncOfflineQueue: () => Promise<void>;
   queueSaleOffline: (payload: OfflineSalePayload) => Promise<QueuedOfflineSale>;
   dismissQueuedSale: (idempotencyKey: string) => Promise<void>;
-  setLocalDemoRole: (role: "owner" | "cashier") => void;
 }
 
 const DEFAULT_SETTINGS = createInitialDemoState().settings;
@@ -92,9 +91,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       const data = await fetchBootstrap();
       setDemoMode(data.demoMode);
-      setProfile((prev) =>
-        data.demoMode && prev ? { ...data.profile, role: prev.role, full_name: prev.full_name } : data.profile
-      );
+      setProfile(data.profile);
       setSettings(data.settings);
       setCategories(data.categories);
       setSuppliers(data.suppliers);
@@ -212,19 +209,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [loadQueue]
   );
 
-  const setLocalDemoRole = useCallback((role: "owner" | "cashier") => {
-    setProfile((prev) =>
-      prev
-        ? {
-            ...prev,
-            role,
-            full_name: role === "owner" ? "Shop Owner (Demo)" : "Counter Cashier (Demo)",
-          }
-        : prev
-    );
-    toast.info(`Demo view switched to ${role === "owner" ? "Owner / Admin" : "Cashier"}`);
-  }, []);
-
   // Service Worker registration for PWA shell
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
@@ -285,7 +269,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     syncOfflineQueue,
     queueSaleOffline,
     dismissQueuedSale,
-    setLocalDemoRole,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

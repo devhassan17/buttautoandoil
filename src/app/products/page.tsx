@@ -53,8 +53,7 @@ import type { Product } from "@/types/database";
 
 function ProductsContent() {
   const searchParams = useSearchParams();
-  const { products, categories, suppliers, settings, profile, refreshData } = useApp();
-  const isOwner = (profile?.role ?? "cashier") === "owner";
+  const { products, categories, suppliers, settings, refreshData } = useApp();
 
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -97,7 +96,7 @@ function ProductsContent() {
   });
 
   useEffect(() => {
-    if (searchParams.get("new") === "1" && isOwner) {
+    if (searchParams.get("new") === "1") {
       openNewProduct();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -365,18 +364,14 @@ function ProductsContent() {
             <Download className="h-4 w-4" />
             Export CSV
           </Button>
-          {isOwner && (
-            <>
-              <Button variant="outline" size="sm" onClick={() => setCsvDialogOpen(true)}>
-                <Upload className="h-4 w-4" />
-                Import CSV
-              </Button>
-              <Button variant="accent" size="sm" onClick={openNewProduct}>
-                <PackagePlus className="h-4 w-4" />
-                Add Product
-              </Button>
-            </>
-          )}
+          <Button variant="outline" size="sm" onClick={() => setCsvDialogOpen(true)}>
+            <Upload className="h-4 w-4" />
+            Import CSV
+          </Button>
+          <Button variant="accent" size="sm" onClick={openNewProduct}>
+            <PackagePlus className="h-4 w-4" />
+            Add Product
+          </Button>
         </div>
       </div>
 
@@ -429,7 +424,7 @@ function ProductsContent() {
                 <TableHead>Product</TableHead>
                 <TableHead>SKU / Barcode</TableHead>
                 <TableHead>Size</TableHead>
-                {isOwner && <TableHead className="text-right">Avg Cost</TableHead>}
+                <TableHead className="text-right">Avg Cost</TableHead>
                 <TableHead className="text-right">Retail Price</TableHead>
                 <TableHead className="text-center">Stock</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -438,7 +433,7 @@ function ProductsContent() {
             <TableBody>
               {filtered.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={isOwner ? 7 : 6} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                     No matching products found.
                   </TableCell>
                 </TableRow>
@@ -461,11 +456,9 @@ function ProductsContent() {
                       <TableCell>
                         <Badge variant="outline">{p.size_spec}</Badge>
                       </TableCell>
-                      {isOwner && (
-                        <TableCell className="text-right tabular-nums text-muted-foreground">
-                          {formatPKR(p.avg_cost_paisa, { symbol: sym })}
-                        </TableCell>
-                      )}
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {formatPKR(p.avg_cost_paisa, { symbol: sym })}
+                      </TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">
                         {formatPKR(p.retail_price_paisa, { symbol: sym })}
                       </TableCell>
@@ -487,45 +480,41 @@ function ProductsContent() {
                           >
                             <Barcode className="h-4 w-4" />
                           </Button>
-                          {isOwner && (
-                            <>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Adjust stock"
-                                onClick={() => {
-                                  setAdjustTarget(p);
-                                  adjustForm.reset({
-                                    product_id: p.id,
-                                    quantity_delta: 0,
-                                    reason: "",
-                                  });
-                                }}
-                              >
-                                <SlidersHorizontal className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Edit product"
-                                onClick={() => openEditProduct(p)}
-                              >
-                                <Edit3 className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title={p.is_active ? "Archive product" : "Restore product"}
-                                onClick={() => handleToggleActive(p)}
-                              >
-                                {p.is_active ? (
-                                  <Archive className="h-4 w-4 text-slate-500" />
-                                ) : (
-                                  <RotateCcw className="h-4 w-4 text-emerald-700" />
-                                )}
-                              </Button>
-                            </>
-                          )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="Adjust stock"
+                            onClick={() => {
+                              setAdjustTarget(p);
+                              adjustForm.reset({
+                                product_id: p.id,
+                                quantity_delta: 0,
+                                reason: "",
+                              });
+                            }}
+                          >
+                            <SlidersHorizontal className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="Edit product"
+                            onClick={() => openEditProduct(p)}
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title={p.is_active ? "Archive product" : "Restore product"}
+                            onClick={() => handleToggleActive(p)}
+                          >
+                            {p.is_active ? (
+                              <Archive className="h-4 w-4 text-slate-500" />
+                            ) : (
+                              <RotateCcw className="h-4 w-4 text-emerald-700" />
+                            )}
+                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>

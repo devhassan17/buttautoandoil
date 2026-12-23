@@ -25,7 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Sale } from "@/types/database";
 
 export default function DashboardPage() {
-  const { products, customers, settings, profile, loading } = useApp();
+  const { products, customers, settings, loading } = useApp();
   const [sales, setSales] = useState<Sale[]>([]);
   const [salesLoading, setSalesLoading] = useState(true);
 
@@ -43,8 +43,6 @@ export default function DashboardPage() {
       active = false;
     };
   }, []);
-
-  const isOwner = (profile?.role ?? "cashier") === "owner";
 
   // All metrics computed directly from database records (never hardcoded!)
   const metrics = useMemo(() => {
@@ -103,28 +101,24 @@ export default function DashboardPage() {
               New Sale
             </Link>
           </Button>
-          {isOwner && (
-            <>
-              <Button asChild variant="outline">
-                <Link href="/products?new=1">
-                  <PackagePlus className="h-4 w-4" />
-                  Add Product
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/inventory?tab=receive">
-                  <Boxes className="h-4 w-4" />
-                  Receive Stock
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/reports">
-                  <BarChart3 className="h-4 w-4" />
-                  View Reports
-                </Link>
-              </Button>
-            </>
-          )}
+          <Button asChild variant="outline">
+            <Link href="/products?new=1">
+              <PackagePlus className="h-4 w-4" />
+              Add Product
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/inventory?tab=receive">
+              <Boxes className="h-4 w-4" />
+              Receive Stock
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/reports">
+              <BarChart3 className="h-4 w-4" />
+              View Reports
+            </Link>
+          </Button>
         </div>
       </div>
 
@@ -145,22 +139,20 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        {isOwner && (
-          <Card className="border-l-4 border-l-emerald-600">
-            <CardHeader className="pb-2">
-              <CardDescription className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide">
-                Gross Profit Estimate
-                <TrendingUp className="h-4 w-4 text-emerald-700" />
-              </CardDescription>
-              <CardTitle className="text-2xl font-bold tabular-nums text-emerald-700">
-                {salesLoading ? "—" : formatPKR(metrics.todayGrossProfit, { symbol: sym })}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              Net sales minus recorded weighted-avg COGS
-            </CardContent>
-          </Card>
-        )}
+        <Card className="border-l-4 border-l-emerald-600">
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide">
+              Gross Profit Estimate
+              <TrendingUp className="h-4 w-4 text-emerald-700" />
+            </CardDescription>
+            <CardTitle className="text-2xl font-bold tabular-nums text-emerald-700">
+              {salesLoading ? "—" : formatPKR(metrics.todayGrossProfit, { symbol: sym })}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs text-muted-foreground">
+            Net sales minus recorded weighted-avg COGS
+          </CardContent>
+        </Card>
 
         <Card className="border-l-4 border-l-brand-navy">
           <CardHeader className="pb-2">
@@ -229,13 +221,11 @@ export default function DashboardPage() {
               <CardTitle>Recent Transactions</CardTitle>
               <CardDescription>Latest completed & refunded sales</CardDescription>
             </div>
-            {isOwner && (
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/reports">
-                  All history <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </Button>
-            )}
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/reports">
+                All history <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </Button>
           </CardHeader>
           <CardContent className="p-0">
             {sales.length === 0 ? (

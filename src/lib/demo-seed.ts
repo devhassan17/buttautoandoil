@@ -127,7 +127,7 @@ export function createInitialDemoState(): DemoStoreState {
     shop_name: "Butt Auto & Oil",
     shop_tagline: "Genuine Engine Oils, Lubricants & Auto Filters",
     address: "Near Shell Petrol Pump, Fruit Market, Lahore, Punjab, Pakistan",
-    phone: "+92 300 0000000",
+    phone: "0320-9432493 / 0323-5080914",
     receipt_paper_width: 80,
     receipt_footer: "Thank you for visiting Butt Auto & Oil! Exchange within 3 days with receipt & unbroken seal.",
     currency_code: "PKR",
@@ -147,9 +147,9 @@ export function createInitialDemoState(): DemoStoreState {
   return {
     profile: {
       id: "00000000-0000-4000-8000-000000000001",
-      full_name: "Shop Owner (Demo)",
-      email: "owner@buttautoandoil.local",
-      phone: "+92 300 0000000",
+      full_name: "Admin",
+      email: "buttautooil@gmail.com",
+      phone: "0320-9432493 / 0323-5080914",
       role: "owner",
       is_active: true,
       created_at: now,

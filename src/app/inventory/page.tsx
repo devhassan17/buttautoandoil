@@ -43,8 +43,7 @@ interface DraftPurchaseLine {
 
 function InventoryContent() {
   const searchParams = useSearchParams();
-  const { products, suppliers, settings, profile, refreshData } = useApp();
-  const isOwner = (profile?.role ?? "cashier") === "owner";
+  const { products, suppliers, settings, refreshData } = useApp();
   const sym = settings.currency_symbol;
 
   const [tab, setTab] = useState<"receive" | "movements" | "history">(
@@ -142,19 +141,6 @@ function InventoryContent() {
       setSubmitting(false);
     }
   };
-
-  if (!isOwner) {
-    return (
-      <Card>
-        <CardContent className="p-8 text-center">
-          <h2 className="text-lg font-semibold text-brand-navy">Owner Access Required</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Only the Owner/Admin can receive supplier stock or view purchase costs.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
 
   return (
     <div className="space-y-6">

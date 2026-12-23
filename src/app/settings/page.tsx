@@ -19,8 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, Textarea } from "@/components/ui/primitives";
 
 export default function SettingsPage() {
-  const { settings, profile, demoMode, refreshData } = useApp();
-  const isOwner = (profile?.role ?? "cashier") === "owner";
+  const { settings, demoMode, refreshData } = useApp();
   const [saving, setSaving] = useState(false);
 
   const form = useForm({
@@ -64,19 +63,6 @@ export default function SettingsPage() {
     });
   }, [settings, form]);
 
-  if (!isOwner) {
-    return (
-      <Card>
-        <CardContent className="p-8 text-center">
-          <h2 className="text-lg font-semibold text-brand-navy">Owner Access Required</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Only the Owner/Admin can change shop settings and cashier permissions.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
-
   const onSave = async (values: {
     shop_name: string;
     shop_tagline: string;
@@ -98,6 +84,9 @@ export default function SettingsPage() {
     try {
       await updateSettings({
         ...values,
+        allow_cashier_discount: true,
+        max_cashier_discount_pct: 100,
+        allow_cashier_credit_sale: true,
         receipt_paper_width: values.receipt_paper_width === 58 ? 58 : 80,
       });
       await refreshData();
@@ -136,7 +125,7 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-brand-navy">Shop Settings</h1>
         <p className="text-sm text-muted-foreground">
-          Configure receipt branding, cashier permissions, stock thresholds, and backups.
+          Configure receipt branding, inventory rules, tax, and backups.
         </p>
       </div>
 
@@ -185,8 +174,8 @@ export default function SettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Cashier Permissions & Inventory Rules</CardTitle>
-            <CardDescription>Enforced on the server/database during checkout RPC.</CardDescription>
+            <CardTitle>Inventory, Tax &amp; Checkout Rules</CardTitle>
+            <CardDescription>Enforced during POS checkout and inventory updates.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -195,20 +184,12 @@ export default function SettingsPage() {
                 <Input type="number" {...form.register("default_low_stock_threshold")} />
               </div>
               <div className="space-y-1.5">
-                <Label>Max Cashier Discount (%)</Label>
-                <Input type="number" step="0.5" {...form.register("max_cashier_discount_pct")} />
+                <Label>Tax Rate (%)</Label>
+                <Input type="number" step="0.1" {...form.register("tax_rate_pct")} />
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm">
-              <label className="flex items-center gap-2 rounded-md border p-3 cursor-pointer">
-                <input type="checkbox" {...form.register("allow_cashier_discount")} />
-                <span>Allow cashiers to apply discounts</span>
-              </label>
-              <label className="flex items-center gap-2 rounded-md border p-3 cursor-pointer">
-                <input type="checkbox" {...form.register("allow_cashier_credit_sale")} />
-                <span>Allow cashiers to process credit sales</span>
-              </label>
               <label className="flex items-center gap-2 rounded-md border p-3 cursor-pointer">
                 <input type="checkbox" {...form.register("allow_negative_stock")} />
                 <span>Allow selling below zero stock</span>
@@ -217,11 +198,6 @@ export default function SettingsPage() {
                 <input type="checkbox" {...form.register("tax_enabled")} />
                 <span>Enable sales tax calculation</span>
               </label>
-            </div>
-
-            <div className="max-w-xs space-y-1.5">
-              <Label>Tax Rate (%)</Label>
-              <Input type="number" step="0.1" {...form.register("tax_rate_pct")} />
             </div>
           </CardContent>
         </Card>

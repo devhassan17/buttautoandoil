@@ -22,7 +22,6 @@ import { completeSale, fetchSales } from "@/lib/repository";
 import {
   calculateCartTotals,
   formatPKR,
-  isDiscountWithinCashierLimit,
   paisaToInputString,
   pkrToPaisa,
 } from "@/lib/money";
@@ -61,7 +60,6 @@ export default function PosCheckoutPage() {
     products,
     customers,
     settings,
-    profile,
     connectionState,
     refreshData,
     queueSaleOffline,
@@ -91,9 +89,6 @@ export default function PosCheckoutPage() {
   const [recentSales, setRecentSales] = useState<Sale[]>([]);
   const [categoryFilter, setCategoryFilter] = useState("all");
 
-  const isOwner = (profile?.role ?? "cashier") === "owner";
-  const canDiscount = isOwner || settings.allow_cashier_discount;
-  const canCredit = isOwner || settings.allow_cashier_credit_sale;
   const sym = settings.currency_symbol;
 
   useEffect(() => {
@@ -284,49 +279,30 @@ export default function PosCheckoutPage() {
     [cart, orderDiscountPaisa, settings.tax_enabled, settings.tax_rate_pct, amountTenderedPaisa]
   );
 
-  const discountAllowed =
-    isOwner ||
-    isDiscountWithinCashierLimit(
-      totals.subtotal_paisa,
-      totals.total_discount_paisa,
-      settings.allow_cashier_discount,
-      settings.max_cashier_discount_pct
-    );
-
   const canCompleteSale = useMemo(() => {
-    if (cart.length === 0 || submitting || !discountAllowed) return false;
+    if (cart.length === 0 || submitting) return false;
     if (paymentMethod === "cash") {
       return amountTenderedPaisa >= totals.total_paisa;
     }
     if (paymentMethod === "credit") {
-      return Boolean(customerId) && canCredit;
+      return Boolean(customerId);
     }
     return (
       Boolean(customerId) &&
-      canCredit &&
       amountTenderedPaisa > 0 &&
       amountTenderedPaisa < totals.total_paisa
     );
   }, [
     cart.length,
     submitting,
-    discountAllowed,
     paymentMethod,
     amountTenderedPaisa,
     totals.total_paisa,
     customerId,
-    canCredit,
   ]);
 
   const handleCompleteSale = useCallback(async () => {
     if (submitLockRef.current || cart.length === 0) return;
-
-    if (!discountAllowed) {
-      toast.error(
-        `Discount exceeds cashier permission (${settings.max_cashier_discount_pct}% max).`
-      );
-      return;
-    }
 
     if (paymentMethod === "cash" && amountTenderedPaisa < totals.total_paisa) {
       toast.error("Cash received is less than grand total.");
@@ -412,8 +388,6 @@ export default function PosCheckoutPage() {
     }
   }, [
     cart,
-    discountAllowed,
-    settings.max_cashier_discount_pct,
     paymentMethod,
     amountTenderedPaisa,
     totals.total_paisa,
@@ -730,26 +704,24 @@ export default function PosCheckoutPage() {
                         </div>
 
                         {/* Line Discount */}
-                        {canDiscount && (
-                          <div className="flex items-center gap-1 text-[11px] text-slate-600">
-                            <span>Disc:</span>
-                            <Input
-                              type="number"
-                              min={0}
-                              placeholder="0"
-                              value={
-                                item.line_discount_paisa > 0
-                                  ? paisaToInputString(item.line_discount_paisa)
-                                  : ""
-                              }
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) =>
-                                updateLineDiscount(item.product.id, e.target.value)
-                              }
-                              className="h-7 w-20 text-right text-xs tabular-nums"
-                            />
-                          </div>
-                        )}
+                        <div className="flex items-center gap-1 text-[11px] text-slate-600">
+                          <span>Disc:</span>
+                          <Input
+                            type="number"
+                            min={0}
+                            placeholder="0"
+                            value={
+                              item.line_discount_paisa > 0
+                                ? paisaToInputString(item.line_discount_paisa)
+                                : ""
+                            }
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) =>
+                              updateLineDiscount(item.product.id, e.target.value)
+                            }
+                            className="h-7 w-20 text-right text-xs tabular-nums"
+                          />
+                        </div>
 
                         <button
                           type="button"
@@ -776,29 +748,22 @@ export default function PosCheckoutPage() {
                   <span>Subtotal</span>
                   <span>{formatPKR(totals.subtotal_paisa, { symbol: sym })}</span>
                 </div>
-                {canDiscount && (
-                  <div className="flex items-center justify-between gap-2 text-slate-600">
-                    <span>Extra Discount ({sym})</span>
-                    <Input
-                      type="number"
-                      min={0}
-                      placeholder="0"
-                      value={orderDiscountPkr}
-                      onChange={(e) => setOrderDiscountPkr(e.target.value)}
-                      className="h-7 w-28 bg-white text-right text-xs tabular-nums"
-                    />
-                  </div>
-                )}
+                <div className="flex items-center justify-between gap-2 text-slate-600">
+                  <span>Extra Discount ({sym})</span>
+                  <Input
+                    type="number"
+                    min={0}
+                    placeholder="0"
+                    value={orderDiscountPkr}
+                    onChange={(e) => setOrderDiscountPkr(e.target.value)}
+                    className="h-7 w-28 bg-white text-right text-xs tabular-nums"
+                  />
+                </div>
                 {totals.total_discount_paisa > 0 && (
                   <div className="flex justify-between text-xs font-medium text-emerald-700">
                     <span>Total Discount</span>
                     <span>-{formatPKR(totals.total_discount_paisa, { symbol: sym })}</span>
                   </div>
-                )}
-                {!discountAllowed && (
-                  <p className="text-xs font-semibold text-destructive">
-                    Exceeds cashier max discount ({settings.max_cashier_discount_pct}%).
-                  </p>
                 )}
                 {settings.tax_enabled && (
                   <div className="flex justify-between text-slate-600">
@@ -817,19 +782,16 @@ export default function PosCheckoutPage() {
               {/* Payment Method Tabs */}
               <div className="grid grid-cols-3 gap-1.5">
                 {(["cash", "credit", "mixed"] as PaymentMethod[]).map((method) => {
-                  const disabled = (method === "credit" || method === "mixed") && !canCredit;
                   return (
                     <button
                       key={method}
                       type="button"
-                      disabled={disabled}
                       onClick={() => setPaymentMethod(method)}
                       className={cn(
                         "flex items-center justify-center gap-1 rounded-md border py-2 text-xs font-semibold capitalize transition",
                         paymentMethod === method
                           ? "border-brand-navy bg-brand-navy text-white"
-                          : "bg-white text-slate-700 hover:bg-slate-100",
-                        disabled && "cursor-not-allowed opacity-40"
+                          : "bg-white text-slate-700 hover:bg-slate-100"
                       )}
                     >
                       {method === "credit" && <CreditCard className="h-3.5 w-3.5" />}

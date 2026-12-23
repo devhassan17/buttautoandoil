@@ -33,8 +33,7 @@ import {
 import type { Supplier } from "@/types/database";
 
 export default function SuppliersPage() {
-  const { suppliers, settings, profile, refreshData } = useApp();
-  const isOwner = (profile?.role ?? "cashier") === "owner";
+  const { suppliers, settings, refreshData } = useApp();
   const sym = settings.currency_symbol;
 
   const [addOpen, setAddOpen] = useState(false);
@@ -47,19 +46,6 @@ export default function SuppliersPage() {
     resolver: zodResolver(supplierSchema),
     defaultValues: { name: "", contact_person: "", phone: "", address: "", notes: "" },
   });
-
-  if (!isOwner) {
-    return (
-      <Card>
-        <CardContent className="p-8 text-center">
-          <h2 className="text-lg font-semibold text-brand-navy">Owner Access Required</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Supplier records and payables are restricted to the Owner/Admin.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
 
   const totalPayables = suppliers.reduce((sum, s) => sum + Math.max(0, s.payable_balance_paisa), 0);
 

@@ -38,8 +38,7 @@ import type { Purchase, Sale } from "@/types/database";
 type PeriodFilter = "today" | "week" | "month" | "all";
 
 export default function ReportsPage() {
-  const { products, settings, profile, refreshData } = useApp();
-  const isOwner = (profile?.role ?? "cashier") === "owner";
+  const { products, settings, refreshData } = useApp();
   const sym = settings.currency_symbol;
 
   const [period, setPeriod] = useState<PeriodFilter>("month");
@@ -184,19 +183,6 @@ export default function ReportsPage() {
       low.map((p) => [p.name, p.brand, p.sku, p.size_spec, p.stock_qty, p.min_stock_threshold])
     );
   };
-
-  if (!isOwner) {
-    return (
-      <Card>
-        <CardContent className="p-8 text-center">
-          <h2 className="text-lg font-semibold text-brand-navy">Owner Access Required</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Financial reports and profit margins are restricted to the Owner/Admin.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
 
   return (
     <div className="space-y-6">

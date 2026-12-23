@@ -93,7 +93,7 @@ export default function LoginPage() {
                   id="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="staff@buttautoandoil.pk"
+                  placeholder="buttautooil@gmail.com"
                   {...register("email")}
                 />
                 {errors.email && (

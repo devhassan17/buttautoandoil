@@ -103,12 +103,12 @@ npm run test:e2e      # Playwright principal POS workflow test
    2. `supabase/migrations/002_functions_and_rls.sql`
    3. *(Optional starter catalog)* `supabase/migrations/003_seed_dev_data.sql`
 3. **First Admin / Owner Setup** (no hardcoded credentials):
-   - Go to **Authentication → Users → Add User** and create your owner account (e.g., `owner@buttautoandoil.pk`).
+   - Go to **Authentication → Users → Add User** and create your owner account (e.g., `buttautooil@gmail.com`).
    - Run this SQL in the SQL Editor to promote that user to `owner`:
      ```sql
      UPDATE public.profiles
      SET role = 'owner', is_active = true
-     WHERE email = 'owner@buttautoandoil.pk';
+     WHERE email = 'buttautooil@gmail.com';
      ```
    - All subsequent staff created in Auth default to `cashier` automatically via trigger.
 4. Copy your Project URL and Anon Key into `.env.local` (and Vercel Environment Variables).

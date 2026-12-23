@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   shop_name TEXT NOT NULL DEFAULT 'Butt Auto & Oil',
   shop_tagline TEXT NOT NULL DEFAULT 'Genuine Engine Oils, Lubricants & Auto Filters',
   address TEXT NOT NULL DEFAULT 'Near Shell Petrol Pump, Fruit Market, Lahore, Punjab, Pakistan',
-  phone TEXT NOT NULL DEFAULT '+92 300 0000000',
+  phone TEXT NOT NULL DEFAULT '0320-9432493 / 0323-5080914',
   receipt_paper_width SMALLINT NOT NULL DEFAULT 80 CHECK (receipt_paper_width IN (58, 80)),
   receipt_footer TEXT NOT NULL DEFAULT 'Thank you for visiting Butt Auto & Oil! Exchange within 3 days with receipt & unbroken seal.',
   currency_code TEXT NOT NULL DEFAULT 'PKR',
