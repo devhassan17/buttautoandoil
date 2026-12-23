@@ -1,0 +1,27 @@
+{
+  "name": "Butt Auto & Oil — POS & Inventory",
+  "short_name": "Butt Auto POS",
+  "description": "Fast barcode POS, thermal receipts, and inventory management for Butt Auto & Oil, Lahore.",
+  "start_url": "/pos",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#0F172A",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": ["business", "productivity", "shopping"]
+}
+
