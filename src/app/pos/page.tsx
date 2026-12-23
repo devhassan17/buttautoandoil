@@ -53,7 +53,24 @@ import type {
   Sale,
 } from "@/types/database";
 
-const QUICK_CASH_NOTES_PKR = [500, 1000, 2000, 5000, 10000];
+const QUICK_CASH_NOTES_PKR = [100, 500, 1000, 5000];
+
+/**
+ * Computes smart rounded Pakistani Rupee quick-tap cash amounts
+ * (e.g. for Rs. 24,000 -> [25000, 30000]; for Rs. 1,850 -> [2000, 5000]).
+ */
+function getSmartCashSuggestions(totalPaisa: number): number[] {
+  const totalPkr = Math.ceil(totalPaisa / 100);
+  if (totalPkr <= 0) return [];
+  const candidates = new Set<number>();
+  const steps = [500, 1000, 2000, 5000, 10000];
+  for (const step of steps) {
+    const rounded = Math.ceil(totalPkr / step) * step;
+    if (rounded > totalPkr) candidates.add(rounded);
+    if (candidates.size >= 3) break;
+  }
+  return Array.from(candidates).sort((a, b) => a - b).slice(0, 3);
+}
 
 export default function PosCheckoutPage() {
   const {
@@ -262,9 +279,12 @@ export default function PosCheckoutPage() {
     [orderDiscountPkr]
   );
 
+  const rawCashInput = amountReceivedPkr.trim();
+  const isCashBlank = rawCashInput === "";
+
   const amountTenderedPaisa = useMemo(
-    () => Math.max(0, pkrToPaisa(amountReceivedPkr)),
-    [amountReceivedPkr]
+    () => (isCashBlank ? 0 : Math.max(0, pkrToPaisa(rawCashInput))),
+    [isCashBlank, rawCashInput]
   );
 
   const totals = useMemo(
@@ -279,15 +299,37 @@ export default function PosCheckoutPage() {
         order_discount_paisa: orderDiscountPaisa,
         tax_enabled: settings.tax_enabled,
         tax_rate_pct: settings.tax_rate_pct,
-        amount_tendered_paisa: amountTenderedPaisa,
+        amount_tendered_paisa:
+          paymentMethod === "cash" && isCashBlank ? undefined : amountTenderedPaisa,
       }),
-    [cart, orderDiscountPaisa, settings.tax_enabled, settings.tax_rate_pct, amountTenderedPaisa]
+    [
+      cart,
+      orderDiscountPaisa,
+      settings.tax_enabled,
+      settings.tax_rate_pct,
+      paymentMethod,
+      isCashBlank,
+      amountTenderedPaisa,
+    ]
+  );
+
+  // For cash sales, blank box means EXACT cash so checkout is always 1 click fast!
+  const effectiveCashTenderedPaisa = useMemo(() => {
+    if (paymentMethod === "cash" && isCashBlank) return totals.total_paisa;
+    return amountTenderedPaisa;
+  }, [paymentMethod, isCashBlank, totals.total_paisa, amountTenderedPaisa]);
+
+  const effectiveChangePaisa = Math.max(0, effectiveCashTenderedPaisa - totals.total_paisa);
+  const effectiveShortfallPaisa = Math.max(0, totals.total_paisa - effectiveCashTenderedPaisa);
+  const smartCashSuggestions = useMemo(
+    () => getSmartCashSuggestions(totals.total_paisa),
+    [totals.total_paisa]
   );
 
   const canCompleteSale = useMemo(() => {
     if (cart.length === 0 || submitting) return false;
     if (paymentMethod === "cash") {
-      return amountTenderedPaisa >= totals.total_paisa;
+      return effectiveCashTenderedPaisa >= totals.total_paisa;
     }
     if (paymentMethod === "credit") {
       return Boolean(customerId);
@@ -301,6 +343,7 @@ export default function PosCheckoutPage() {
     cart.length,
     submitting,
     paymentMethod,
+    effectiveCashTenderedPaisa,
     amountTenderedPaisa,
     totals.total_paisa,
     customerId,
@@ -309,8 +352,8 @@ export default function PosCheckoutPage() {
   const handleCompleteSale = useCallback(async () => {
     if (submitLockRef.current || cart.length === 0) return;
 
-    if (paymentMethod === "cash" && amountTenderedPaisa < totals.total_paisa) {
-      toast.error("Cash received is less than grand total.");
+    if (paymentMethod === "cash" && effectiveCashTenderedPaisa < totals.total_paisa) {
+      toast.error("Still need more cash to complete this sale.");
       return;
     }
 
@@ -333,7 +376,8 @@ export default function PosCheckoutPage() {
       customer_id: customerId || null,
       customer_name: selectedCustomer?.name ?? null,
       order_discount_paisa: orderDiscountPaisa,
-      amount_tendered_paisa: paymentMethod === "credit" ? 0 : amountTenderedPaisa,
+      amount_tendered_paisa:
+        paymentMethod === "credit" ? 0 : effectiveCashTenderedPaisa,
       notes: saleNotes.trim() || null,
       estimated_total_paisa: totals.total_paisa,
       items: cart.map((c) => ({
@@ -394,7 +438,7 @@ export default function PosCheckoutPage() {
   }, [
     cart,
     paymentMethod,
-    amountTenderedPaisa,
+    effectiveCashTenderedPaisa,
     totals.total_paisa,
     customerId,
     customers,
@@ -796,26 +840,30 @@ export default function PosCheckoutPage() {
                 </div>
               </div>
 
-              {/* Payment Method Tabs */}
+              {/* Payment Method Tabs — Clear Plain Labels */}
               <div className="grid grid-cols-3 gap-1.5">
-                {(["cash", "credit", "mixed"] as PaymentMethod[]).map((method) => {
-                  return (
-                    <button
-                      key={method}
-                      type="button"
-                      onClick={() => setPaymentMethod(method)}
-                      className={cn(
-                        "flex items-center justify-center gap-1 rounded-md border py-2 text-xs font-semibold capitalize transition",
-                        paymentMethod === method
-                          ? "border-brand-navy bg-brand-navy text-white"
-                          : "bg-white text-slate-700 hover:bg-slate-100"
-                      )}
-                    >
-                      {method === "credit" && <CreditCard className="h-3.5 w-3.5" />}
-                      {method}
-                    </button>
-                  );
-                })}
+                {(
+                  [
+                    ["cash", "Cash · نقد"],
+                    ["credit", "Udhar · ادھار"],
+                    ["mixed", "Half Cash"],
+                  ] as Array<[PaymentMethod, string]>
+                ).map(([method, label]) => (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setPaymentMethod(method)}
+                    className={cn(
+                      "flex items-center justify-center gap-1 rounded-md border-2 py-2.5 text-xs font-bold transition",
+                      paymentMethod === method
+                        ? "border-brand-navy bg-brand-navy text-white shadow-sm"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                    )}
+                  >
+                    {method === "credit" && <CreditCard className="h-3.5 w-3.5" />}
+                    {label}
+                  </button>
+                ))}
               </div>
 
               {/* Customer Selector (required for credit/mixed, optional for cash) */}
@@ -840,29 +888,77 @@ export default function PosCheckoutPage() {
                 </Select>
               </div>
 
-              {/* Cash Received & Change Due */}
+              {/* Cash Received & Change Due — Ultra-Simple Visual System */}
               {paymentMethod !== "credit" && (
-                <div className="space-y-2">
+                <div className="space-y-2.5 rounded-lg border-2 border-slate-200 bg-white p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="cash-received" className="text-[10px]">
-                      {paymentMethod === "mixed" ? `Partial Cash (${sym})` : `Cash Received (${sym})`}
+                    <Label htmlFor="cash-received" className="text-[11px] font-bold text-brand-navy">
+                      {paymentMethod === "mixed"
+                        ? `Cash Given Now (${sym})`
+                        : `Customer Gave (${sym}) · رقم ملی`}
                     </Label>
-                    <button
-                      type="button"
-                      className="rounded-md bg-brand-amber/15 px-2.5 py-1 text-xs font-bold text-brand-amber-dark hover:bg-brand-amber/25"
-                      onClick={() =>
-                        setAmountReceivedPkr(paisaToInputString(totals.total_paisa))
-                      }
-                    >
-                      Exact {totals.total_paisa > 0 ? formatPKR(totals.total_paisa, { symbol: sym }) : "Amount"}
-                    </button>
+                    {!isCashBlank && (
+                      <button
+                        type="button"
+                        onClick={() => setAmountReceivedPkr("")}
+                        className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-200"
+                      >
+                        ✕ Clear
+                      </button>
+                    )}
                   </div>
+
+                  {/* Smart One-Tap Rounded Amounts (for Cash) */}
+                  {paymentMethod === "cash" && totals.total_paisa > 0 && (
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                      <button
+                        type="button"
+                        onClick={() => setAmountReceivedPkr("")}
+                        className={cn(
+                          "rounded-lg border-2 px-2 py-2.5 text-center text-xs font-extrabold transition tabular-nums",
+                          isCashBlank || amountTenderedPaisa === totals.total_paisa
+                            ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
+                            : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-500"
+                        )}
+                      >
+                        ✓ Exact
+                        <span className="block text-[11px] font-bold">
+                          {formatPKR(totals.total_paisa, { symbol: sym })}
+                        </span>
+                      </button>
+                      {smartCashSuggestions.slice(0, 2).map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => setAmountReceivedPkr(String(amt))}
+                          className={cn(
+                            "rounded-lg border-2 px-2 py-2.5 text-center text-xs font-extrabold transition tabular-nums",
+                            amountTenderedPaisa === amt * 100
+                              ? "border-brand-navy bg-brand-navy text-white shadow-sm"
+                              : "border-slate-200 bg-slate-50 text-brand-navy hover:border-brand-amber hover:bg-amber-50"
+                          )}
+                        >
+                          Note Given
+                          <span className="block text-[12px]">
+                            {sym} {amt.toLocaleString("en-PK")}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Big Clean Manual Input (no confusing spinner arrows) */}
                   <Input
                     id="cash-received"
                     data-testid="pos-cash-received"
                     type="number"
+                    inputMode="numeric"
                     min={0}
-                    placeholder="0"
+                    placeholder={
+                      paymentMethod === "cash" && totals.total_paisa > 0
+                        ? `Leave blank for exact (${formatPKR(totals.total_paisa, { symbol: sym })})`
+                        : "Enter cash amount"
+                    }
                     value={amountReceivedPkr}
                     onChange={(e) => setAmountReceivedPkr(e.target.value)}
                     onKeyDown={(e) => {
@@ -871,10 +967,11 @@ export default function PosCheckoutPage() {
                         void handleCompleteSale();
                       }
                     }}
-                    className="h-11 bg-white text-right text-lg font-bold tabular-nums"
+                    className="no-spinner h-12 bg-slate-50 text-center text-xl font-extrabold tabular-nums border-2 border-slate-300 focus-visible:border-brand-amber placeholder:text-xs placeholder:font-medium"
                   />
 
-                  <div className="flex flex-wrap gap-1.5">
+                  {/* Pakistani Currency Note Adders */}
+                  <div className="grid grid-cols-4 gap-1.5">
                     {QUICK_CASH_NOTES_PKR.map((note) => (
                       <button
                         key={note}
@@ -883,40 +980,49 @@ export default function PosCheckoutPage() {
                           const current = Number(amountReceivedPkr || 0);
                           setAmountReceivedPkr(String(current + note));
                         }}
-                        className="rounded border bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-amber-50 hover:border-brand-amber"
+                        className="rounded-md border border-slate-300 bg-white py-1.5 text-xs font-bold text-slate-800 hover:bg-amber-50 hover:border-brand-amber tabular-nums"
                       >
                         +{note.toLocaleString("en-PK")}
                       </button>
                     ))}
                   </div>
 
-                  {paymentMethod === "cash" && totals.total_paisa > 0 && amountTenderedPaisa > 0 && (
-                    <div
-                      className={cn(
-                        "flex items-center justify-between rounded-md px-3 py-2 text-sm font-bold tabular-nums",
-                        amountTenderedPaisa >= totals.total_paisa
-                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                          : "bg-red-50 text-red-700 border border-red-200"
-                      )}
-                    >
-                      <span>
-                        {amountTenderedPaisa >= totals.total_paisa ? "Change Due" : "Remaining"}
-                      </span>
-                      <span>
-                        {formatPKR(
-                          amountTenderedPaisa >= totals.total_paisa
-                            ? totals.change_paisa
-                            : totals.shortfall_paisa,
-                          { symbol: sym }
-                        )}
-                      </span>
-                    </div>
+                  {/* Huge Color-Coded Change / Still Needed Banner */}
+                  {paymentMethod === "cash" && totals.total_paisa > 0 && (
+                    isCashBlank || effectiveCashTenderedPaisa === totals.total_paisa ? (
+                      <div className="flex items-center justify-between rounded-lg border-2 border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-emerald-900">
+                        <span className="text-xs font-bold">✓ Exact Cash · بقایا نہیں</span>
+                        <span className="text-sm font-extrabold tabular-nums">{sym} 0</span>
+                      </div>
+                    ) : effectiveCashTenderedPaisa > totals.total_paisa ? (
+                      <div className="flex items-center justify-between rounded-lg border-2 border-emerald-600 bg-emerald-600 px-3.5 py-3 text-white shadow-sm">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-100">
+                            ↩ Change Due · بقایا واپس کریں
+                          </p>
+                        </div>
+                        <span className="text-2xl font-black tabular-nums">
+                          {formatPKR(effectiveChangePaisa, { symbol: sym })}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between rounded-lg border-2 border-red-500 bg-red-50 px-3.5 py-3 text-red-800">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wide">
+                            ⚠ Still Need · مزید رقم
+                          </p>
+                        </div>
+                        <span className="text-xl font-black tabular-nums">
+                          {formatPKR(effectiveShortfallPaisa, { symbol: sym })}
+                        </span>
+                      </div>
+                    )
                   )}
 
                   {paymentMethod === "mixed" && amountTenderedPaisa > 0 && amountTenderedPaisa < totals.total_paisa && (
-                    <div className="flex justify-between rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 tabular-nums">
-                      <span>Remaining Added to Credit</span>
-                      <span>
+                    <div className="flex justify-between rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-900 tabular-nums">
+                      <span>Added to Udhar (ادھار)</span>
+                      <span className="text-sm font-extrabold">
                         {formatPKR(totals.total_paisa - amountTenderedPaisa, { symbol: sym })}
                       </span>
                     </div>
@@ -924,22 +1030,26 @@ export default function PosCheckoutPage() {
                 </div>
               )}
 
-              {/* Primary Complete Sale CTA */}
+              {/* Primary Complete Sale CTA — Bright Green When Ready! */}
               <Button
                 type="button"
-                variant="accent"
                 size="xl"
                 data-testid="pos-complete-sale"
                 disabled={!canCompleteSale}
                 onClick={handleCompleteSale}
-                className="w-full"
+                className={cn(
+                  "w-full text-base font-extrabold shadow-md",
+                  canCompleteSale
+                    ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                    : "bg-slate-300 text-slate-500"
+                )}
               >
-                <CheckCircle2 className="h-5 w-5" />
+                <CheckCircle2 className="h-6 w-6" />
                 {submitting
-                  ? "Saving Sale..."
+                  ? "Saving Bill..."
                   : totals.total_paisa > 0
-                    ? `Complete Sale · ${formatPKR(totals.total_paisa, { symbol: sym })} (Enter / F4)`
-                    : "Complete Sale (Enter / F4)"}
+                    ? `✓ Complete Sale · ${formatPKR(totals.total_paisa, { symbol: sym })}`
+                    : "Add a Product First"}
               </Button>
             </div>
           </Card>
