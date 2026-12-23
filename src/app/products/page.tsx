@@ -13,6 +13,7 @@ import {
   FileDown,
   ImageDown,
   PackagePlus,
+  Printer,
   RefreshCw,
   RotateCcw,
   Search,
@@ -78,7 +79,25 @@ function ProductsContent() {
   const [csvDialogOpen, setCsvDialogOpen] = useState(false);
   const [barcodePreview, setBarcodePreview] = useState<Product | null>(null);
   const [stickerQty, setStickerQty] = useState(12);
+  const [showStickerPrice, setShowStickerPrice] = useState(false);
+  const [thermalWidth, setThermalWidth] = useState<58 | 80>(settings.receipt_paper_width);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setThermalWidth(settings.receipt_paper_width);
+  }, [settings.receipt_paper_width]);
+
+  function handleThermalBarcodePrint() {
+    if (!barcodePreview || typeof window === "undefined") return;
+    document.body.classList.add("printing-receipt");
+    const cleanup = () => {
+      document.body.classList.remove("printing-receipt");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+    setTimeout(cleanup, 1500);
+  }
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const form = useForm<ProductFormValues>({
@@ -146,6 +165,7 @@ function ProductsContent() {
     const dataUrl = renderSingleStickerPng(p, {
       shopName: settings.shop_name,
       currencySymbol: settings.currency_symbol,
+      showPrice: showStickerPrice,
     });
     const link = document.createElement("a");
     link.href = dataUrl;
@@ -163,7 +183,7 @@ function ProductsContent() {
       {
         preset: LABEL_PRESETS[0]!,
         showSku: true,
-        showPrice: true,
+        showPrice: showStickerPrice,
         showCutGuides: true,
         shopHeader: settings.shop_name,
       }
@@ -873,61 +893,168 @@ function ProductsContent() {
                   {barcodePreview.name} ({barcodePreview.size_spec})
                 </p>
                 <Code128Barcode value={barcodePreview.internal_barcode} width={2} height={64} />
-                <div className="mt-1.5 flex w-full items-center justify-between text-xs font-semibold text-slate-700">
+                <div
+                  className={`mt-1.5 flex w-full items-center text-xs font-semibold text-slate-700 ${
+                    showStickerPrice ? "justify-between" : "justify-center"
+                  }`}
+                >
                   <span className="font-mono">SKU: {barcodePreview.sku}</span>
-                  <span className="tabular-nums text-brand-navy">
-                    {formatPKR(barcodePreview.retail_price_paisa, { symbol: sym })}
-                  </span>
+                  {showStickerPrice && (
+                    <span className="tabular-nums text-brand-navy">
+                      {formatPKR(barcodePreview.retail_price_paisa, { symbol: sym })}
+                    </span>
+                  )}
                 </div>
               </div>
 
+              <label className="flex items-start gap-2 rounded-md border bg-slate-50 px-3 py-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showStickerPrice}
+                  onChange={(e) => setShowStickerPrice(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300"
+                />
+                <span>
+                  <strong>Show price on sticker</strong>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Recommended <strong>OFF</strong> — if the price changes later, old stickers still scan at the new price from POS.
+                  </span>
+                </span>
+              </label>
+
               <div className="flex items-end gap-2">
                 <div className="flex-1 space-y-1">
-                  <Label htmlFor="quick-sticker-qty">Number of Stickers (A4 PDF)</Label>
+                  <Label htmlFor="quick-sticker-qty">Number of Stickers</Label>
                   <Input
                     id="quick-sticker-qty"
                     type="number"
                     min={1}
                     max={500}
                     value={stickerQty}
-                    onChange={(e) => setStickerQty(Math.max(1, Number(e.target.value)))}
-                    className="tabular-nums"
+                    onChange={(e) => setStickerQty(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+                    className="tabular-nums font-bold"
                   />
                 </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px]">Thermal Roll</Label>
+                  <div className="flex rounded-md border bg-slate-50 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setThermalWidth(58)}
+                      className={`rounded px-2.5 py-2 text-xs font-bold transition ${
+                        thermalWidth === 58
+                          ? "bg-brand-navy text-white shadow-sm"
+                          : "text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      58mm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setThermalWidth(80)}
+                      className={`rounded px-2.5 py-2 text-xs font-bold transition ${
+                        thermalWidth === 80
+                          ? "bg-brand-navy text-white shadow-sm"
+                          : "text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      80mm
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                size="lg"
+                onClick={handleThermalBarcodePrint}
+                className="w-full bg-emerald-600 text-white hover:bg-emerald-700 font-bold"
+              >
+                <Printer className="h-5 w-5 shrink-0" />
+                Print on Thermal Printer ({stickerQty} · {thermalWidth}mm)
+              </Button>
+
+              <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
                   variant="accent"
                   onClick={() => handleDownloadStickerPdf(barcodePreview, stickerQty)}
                 >
-                  <FileDown className="h-4 w-4" />
-                  Download Sticker PDF
+                  <FileDown className="h-4 w-4 shrink-0" />
+                  Download A4 PDF
                 </Button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => handleDownloadSinglePng(barcodePreview)}
                 >
-                  <ImageDown className="h-4 w-4" />
-                  Download Sticker PNG
-                </Button>
-                <Button asChild variant="outline">
-                  <Link href={`/barcodes?product=${barcodePreview.id}`}>
-                    Mix on A4 Sheet
-                  </Link>
+                  <ImageDown className="h-4 w-4 shrink-0" />
+                  Download PNG
                 </Button>
               </div>
 
+              <Button asChild variant="outline" size="sm" className="w-full">
+                <Link href={`/barcodes?product=${barcodePreview.id}`}>
+                  Mix Multiple Products on A4 Sheet
+                </Link>
+              </Button>
+
               <p className="text-[11px] leading-snug text-muted-foreground">
-                Give the downloaded PDF or PNG to any local printing shop and ask for{" "}
-                <strong>matte white adhesive sticker paper</strong> at <strong>100% Actual Size</strong>.
+                For <strong>thermal printing</strong>, select your {thermalWidth}mm printer and set{" "}
+                <strong>Margins: None</strong>, <strong>Scale: 100%</strong>. For a print shop, send the{" "}
+                <strong>A4 PDF</strong> for matte white adhesive sticker paper.
               </p>
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Hidden dedicated thermal barcode print container (only visible during window.print()) */}
+      {barcodePreview && (
+        <div className="hidden thermal-print-root">
+          <div
+            className={
+              thermalWidth === 58
+                ? "thermal-receipt-58 mx-auto bg-white text-black"
+                : "thermal-receipt-80 mx-auto bg-white text-black"
+            }
+          >
+            {Array.from({ length: Math.max(1, Math.min(500, stickerQty)) }).map((_, idx) => (
+              <div
+                key={idx}
+                className="flex flex-col items-center justify-center border-b border-dashed border-black py-2 text-center"
+                style={{ pageBreakInside: "avoid" }}
+              >
+                <p className="text-[8px] font-bold uppercase tracking-wider">
+                  {settings.shop_name}
+                </p>
+                <p className="text-[10px] font-bold leading-tight">
+                  {barcodePreview.name} ({barcodePreview.size_spec})
+                </p>
+                <Code128Barcode
+                  value={barcodePreview.internal_barcode}
+                  width={thermalWidth === 58 ? 1.5 : 2}
+                  height={thermalWidth === 58 ? 42 : 52}
+                  fontSize={thermalWidth === 58 ? 10 : 12}
+                  className="max-w-full"
+                />
+                <div
+                  className={`mt-0.5 flex w-full items-center px-1 font-mono text-[9px] font-semibold ${
+                    showStickerPrice ? "justify-between" : "justify-center"
+                  }`}
+                >
+                  <span>SKU: {barcodePreview.sku}</span>
+                  {showStickerPrice && (
+                    <span className="font-sans font-bold">
+                      {formatPKR(barcodePreview.retail_price_paisa, { symbol: sym })}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* CSV Bulk Import Dialog */}
       <Dialog open={csvDialogOpen} onOpenChange={setCsvDialogOpen}>

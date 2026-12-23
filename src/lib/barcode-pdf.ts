@@ -122,9 +122,9 @@ export function renderCode128Png(value: string): string {
  */
 export function renderSingleStickerPng(
   product: Product,
-  options: { shopName?: string; currencySymbol?: string } = {}
+  options: { shopName?: string; currencySymbol?: string; showPrice?: boolean } = {}
 ): string {
-  const { shopName = "Butt Auto & Oil", currencySymbol = "Rs." } = options;
+  const { shopName = "Butt Auto & Oil", currencySymbol = "Rs.", showPrice = false } = options;
   const w = 640;
   const h = 340;
   const canvas = document.createElement("canvas");
@@ -177,16 +177,21 @@ export function renderSingleStickerPng(
   const drawH = bcCanvas.height * scale;
   ctx.drawImage(bcCanvas, (w - drawW) / 2, 86, drawW, drawH);
 
-  // Footer: SKU on left, Price on right
+  // Footer: SKU (and optional price)
   ctx.font = "bold 20px monospace";
   ctx.fillStyle = "#334155";
-  ctx.textAlign = "left";
-  ctx.fillText(`SKU: ${product.sku}`, 26, h - 22);
+  if (showPrice) {
+    ctx.textAlign = "left";
+    ctx.fillText(`SKU: ${product.sku}`, 26, h - 22);
 
-  ctx.font = "bold 24px system-ui, Arial, sans-serif";
-  ctx.fillStyle = "#0F172A";
-  ctx.textAlign = "right";
-  ctx.fillText(formatPKR(product.retail_price_paisa, { symbol: currencySymbol }), w - 26, h - 20);
+    ctx.font = "bold 24px system-ui, Arial, sans-serif";
+    ctx.fillStyle = "#0F172A";
+    ctx.textAlign = "right";
+    ctx.fillText(formatPKR(product.retail_price_paisa, { symbol: currencySymbol }), w - 26, h - 20);
+  } else {
+    ctx.textAlign = "center";
+    ctx.fillText(`SKU: ${product.sku}`, w / 2, h - 22);
+  }
 
   return canvas.toDataURL("image/png");
 }

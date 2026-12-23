@@ -36,7 +36,7 @@ function BarcodesContent() {
   const [presetId, setPresetId] = useState(LABEL_PRESETS[0]!.id);
   const [customLayout, setCustomLayout] = useState<LabelSheetPreset>({ ...LABEL_PRESETS[0]! });
   const [showSku, setShowSku] = useState(true);
-  const [showPrice, setShowPrice] = useState(true);
+  const [showPrice, setShowPrice] = useState(false);
   const [showCutGuides, setShowCutGuides] = useState(true);
   const [showShopHeader, setShowShopHeader] = useState(true);
   const [exporting, setExporting] = useState(false);
