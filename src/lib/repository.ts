@@ -839,6 +839,50 @@ export async function fetchSyncMetadata(): Promise<SyncMetadataRecord[]> {
   return (data ?? []) as SyncMetadataRecord[];
 }
 
+export async function cleanupTestSales(
+  mode: "restore_stock" | "clear_only"
+): Promise<{ deleted_sales: number; mode: string }> {
+  if (isDemoMode()) {
+    const s = loadDemoState();
+    const deletedCount = s.sales.length;
+    if (mode === "restore_stock") {
+      for (const sale of s.sales) {
+        if (sale.status !== "completed") continue;
+        for (const item of sale.items ?? []) {
+          const prod = s.products.find((p) => p.id === item.product_id);
+          if (prod) {
+            prod.stock_qty += item.quantity;
+            prod.version += 1;
+          }
+        }
+        if (sale.customer_id && sale.credit_due_paisa > 0) {
+          const cust = s.customers.find((c) => c.id === sale.customer_id);
+          if (cust) {
+            cust.balance_paisa = Math.max(0, cust.balance_paisa - sale.credit_due_paisa);
+          }
+        }
+      }
+    }
+    s.sales = [];
+    s.daily_counter = {};
+    s.stock_movements = s.stock_movements.filter(
+      (m) => m.reference_type !== "sale" && m.reference_type !== "refund"
+    );
+    s.customer_ledger = s.customer_ledger.filter((l) => !l.sale_id);
+    s.sync_metadata = [];
+    saveDemoState(s);
+    return { deleted_sales: deletedCount, mode };
+  }
+
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("cleanup_test_sales", {
+    p_mode: mode,
+    p_confirm: "DELETE",
+  });
+  if (error) throw new Error(error.message);
+  return data as { deleted_sales: number; mode: string };
+}
+
 export async function exportFullBackupJson(): Promise<string> {
   if (isDemoMode()) {
     return JSON.stringify(loadDemoState(), null, 2);

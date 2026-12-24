@@ -23,7 +23,11 @@ import {
   removeQueuedSale,
   updateQueuedSale,
 } from "@/lib/offline-db";
-import { completeSale, fetchBootstrap } from "@/lib/repository";
+import { completeSale, fetchBootstrap, fetchSales } from "@/lib/repository";
+import {
+  downloadWeeklySalesReportCsv,
+  isWeeklyReportDue,
+} from "@/lib/weekly-report";
 import { isDemoMode } from "@/lib/supabase/env";
 import { createInitialDemoState } from "@/lib/demo-seed";
 import type {
@@ -244,6 +248,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refreshData();
   }, [refreshData]);
+
+  // Automatic weekly CSV report download straight to browser Downloads folder (once every 7 days)
+  useEffect(() => {
+    if (loading || error || typeof window === "undefined") return;
+    if (window.location.pathname === "/login") return;
+    if (!isWeeklyReportDue()) return;
+
+    let cancelled = false;
+    fetchSales(500)
+      .then((rows) => {
+        if (cancelled) return;
+        const count = downloadWeeklySalesReportCsv(rows, {
+          onlyIfHasSales: true,
+          markTimestamp: true,
+        });
+        if (count > 0) {
+          toast.success(
+            `Weekly report downloaded (${count} orders) to your Downloads folder.`
+          );
+        }
+      })
+      .catch(() => {
+        // Silent — never interrupt POS checkout if offline
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, error]);
 
   const connectionState: ConnectionState = useMemo(() => {
     if (isSyncing) return "syncing";
