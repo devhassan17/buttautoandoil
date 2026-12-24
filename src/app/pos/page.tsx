@@ -1097,7 +1097,7 @@ export default function PosCheckoutPage() {
           </DialogHeader>
 
           {receiptSale && (
-            <div className="max-h-[55vh] overflow-y-auto rounded-lg bg-slate-100 p-3">
+            <div className="max-h-[55vh] overflow-y-auto rounded-lg border bg-white p-3">
               <ThermalReceipt sale={receiptSale} settings={settings} paperWidth={receiptWidth} />
             </div>
           )}

@@ -37,8 +37,8 @@ export function ThermalReceipt({ sale, settings, paperWidth }: ThermalReceiptPro
           alt={settings.shop_name}
           className={
             is58
-              ? "mx-auto mb-1 h-10 w-auto object-contain grayscale contrast-[2.2] brightness-110"
-              : "mx-auto mb-1.5 h-14 w-auto object-contain grayscale contrast-[2.2] brightness-110"
+              ? "mx-auto mb-1 h-10 w-auto object-contain grayscale contrast-[3] brightness-125 mix-blend-multiply"
+              : "mx-auto mb-1.5 h-14 w-auto object-contain grayscale contrast-[3] brightness-125 mix-blend-multiply"
           }
         />
         <p className={is58 ? "text-[13px] font-black uppercase tracking-tight" : "text-[16px] font-black uppercase tracking-tight"}>
