@@ -185,17 +185,54 @@ export function ThermalReceipt({ sale, settings, paperWidth }: ThermalReceiptPro
 }
 
 /**
- * Injects an exact @page { size: <width>mm auto; margin: 0; } rule so Chrome
- * sizes the print job directly to the 80mm / 58mm thermal roll instead of A4.
+ * Measures the true rendered height of a hidden thermal print element in millimeters
+ * (96 CSS px = 25.4 mm) so @page gets an exact height instead of falling back to 297mm A4!
  */
-export function injectThermalPageSize(paperWidth: 58 | 80): () => void {
+export function measureElementHeightMm(
+  el: HTMLElement | null,
+  paperWidth: 58 | 80
+): number | null {
+  if (!el || typeof window === "undefined") return null;
+  const targetWidthMm = paperWidth === 58 ? 48 : 70;
+  const prevCss = el.style.cssText;
+  el.style.cssText = [
+    "display: block !important",
+    "visibility: hidden !important",
+    "position: fixed !important",
+    "left: -9999px !important",
+    "top: 0 !important",
+    `width: ${targetWidthMm}mm !important`,
+    "height: auto !important",
+    "margin: 0 !important",
+    "padding: 0 !important",
+  ].join("; ");
+
+  const pxHeight = el.getBoundingClientRect().height || el.scrollHeight;
+  el.style.cssText = prevCss;
+
+  if (!pxHeight || pxHeight <= 0) return null;
+  // Convert 96dpi CSS px -> mm + tiny 6mm feed/cutter clearance (no giant blank paper!)
+  return Math.max(30, Math.ceil((pxHeight * 25.4) / 96) + 6);
+}
+
+/**
+ * Injects an exact @page { size: <width>mm <height>mm; margin: 0; } rule so Chrome
+ * and the Bixolon SRP-302 stop feeding immediately after the receipt content ends.
+ */
+export function injectThermalPageSize(
+  paperWidth: 58 | 80,
+  heightMm?: number | null
+): () => void {
   const id = "bao-dynamic-thermal-page";
   const prev = document.getElementById(id);
   if (prev) prev.remove();
 
+  const sizeValue =
+    heightMm && heightMm > 0 ? `${paperWidth}mm ${heightMm}mm` : `${paperWidth}mm auto`;
+
   const style = document.createElement("style");
   style.id = id;
-  style.textContent = `@media print { @page { size: ${paperWidth}mm auto; margin: 0mm !important; } }`;
+  style.textContent = `@media print { @page { size: ${sizeValue}; margin: 0mm !important; } }`;
   document.head.appendChild(style);
 
   return () => {
@@ -204,12 +241,15 @@ export function injectThermalPageSize(paperWidth: 58 | 80): () => void {
 }
 
 /**
- * Triggers clean browser print dialog sized exactly for 58mm or 80mm thermal rolls
- * (e.g. Bixolon SRP-302). Does NOT duplicate sales.
+ * Triggers clean browser print dialog sized tightly to the actual receipt height
+ * on 58mm or 80mm thermal rolls (e.g. Bixolon SRP-302). Does NOT duplicate sales.
  */
 export function printThermalReceipt(paperWidth: 58 | 80 = 80) {
   if (typeof window === "undefined") return;
-  const removePageStyle = injectThermalPageSize(paperWidth);
+  const printRoot = document.querySelector(".thermal-print-root") as HTMLElement | null;
+  const target = (printRoot?.firstElementChild as HTMLElement | null) ?? printRoot;
+  const heightMm = measureElementHeightMm(target, paperWidth);
+  const removePageStyle = injectThermalPageSize(paperWidth, heightMm);
   document.body.classList.add("printing-receipt");
 
   let cleaned = false;

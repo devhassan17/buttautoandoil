@@ -40,7 +40,10 @@ import {
   type ProductFormValues,
 } from "@/lib/validators";
 import { Code128Barcode } from "@/components/barcode/code128-barcode";
-import { injectThermalPageSize } from "@/components/receipt/thermal-receipt";
+import {
+  injectThermalPageSize,
+  measureElementHeightMm,
+} from "@/components/receipt/thermal-receipt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,7 +93,10 @@ function ProductsContent() {
 
   function handleThermalBarcodePrint() {
     if (!barcodePreview || typeof window === "undefined") return;
-    const removePageStyle = injectThermalPageSize(thermalWidth);
+    const printRoot = document.querySelector(".thermal-print-root") as HTMLElement | null;
+    const target = (printRoot?.firstElementChild as HTMLElement | null) ?? printRoot;
+    const heightMm = measureElementHeightMm(target, thermalWidth);
+    const removePageStyle = injectThermalPageSize(thermalWidth, heightMm);
     document.body.classList.add("printing-receipt");
     let cleaned = false;
     const cleanup = () => {
