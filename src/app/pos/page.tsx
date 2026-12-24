@@ -1113,7 +1113,11 @@ export default function PosCheckoutPage() {
             >
               Done (Esc)
             </Button>
-            <Button type="button" variant="accent" onClick={printThermalReceipt}>
+            <Button
+              type="button"
+              variant="accent"
+              onClick={() => printThermalReceipt(receiptWidth)}
+            >
               <Printer className="h-4 w-4" />
               Print Receipt
             </Button>

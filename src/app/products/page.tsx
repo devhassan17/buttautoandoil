@@ -40,6 +40,7 @@ import {
   type ProductFormValues,
 } from "@/lib/validators";
 import { Code128Barcode } from "@/components/barcode/code128-barcode";
+import { injectThermalPageSize } from "@/components/receipt/thermal-receipt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -89,15 +90,20 @@ function ProductsContent() {
 
   function handleThermalBarcodePrint() {
     if (!barcodePreview || typeof window === "undefined") return;
+    const removePageStyle = injectThermalPageSize(thermalWidth);
     document.body.classList.add("printing-receipt");
+    let cleaned = false;
     const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       document.body.classList.remove("printing-receipt");
+      removePageStyle();
       window.removeEventListener("afterprint", cleanup);
     };
     window.addEventListener("afterprint", cleanup);
     requestAnimationFrame(() => {
       window.print();
-      setTimeout(cleanup, 1500);
+      setTimeout(cleanup, 3000);
     });
   }
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1026,30 +1032,30 @@ function ProductsContent() {
             {Array.from({ length: Math.max(1, Math.min(500, stickerQty)) }).map((_, idx) => (
               <div
                 key={idx}
-                className="flex flex-col items-center justify-center border-b border-dashed border-black py-2 text-center"
-                style={{ pageBreakInside: "avoid" }}
+                className="flex flex-col items-center justify-center border-b border-dashed border-black py-2.5 text-center"
+                style={{ pageBreakInside: "avoid", breakInside: "avoid" }}
               >
-                <p className="text-[8px] font-bold uppercase tracking-wider">
+                <p className={thermalWidth === 58 ? "text-[9px] font-black uppercase tracking-wider" : "text-[10.5px] font-black uppercase tracking-wider"}>
                   {settings.shop_name}
                 </p>
-                <p className="text-[10px] font-bold leading-tight">
+                <p className={thermalWidth === 58 ? "text-[10.5px] font-bold leading-tight mb-0.5" : "text-[12px] font-bold leading-tight mb-1"}>
                   {barcodePreview.name} ({barcodePreview.size_spec})
                 </p>
                 <Code128Barcode
                   value={barcodePreview.internal_barcode}
-                  width={thermalWidth === 58 ? 1.5 : 2}
-                  height={thermalWidth === 58 ? 42 : 52}
-                  fontSize={thermalWidth === 58 ? 10 : 12}
+                  width={thermalWidth === 58 ? 1.6 : 2}
+                  height={thermalWidth === 58 ? 46 : 58}
+                  fontSize={thermalWidth === 58 ? 11 : 13}
                   className="max-w-full"
                 />
                 <div
-                  className={`mt-0.5 flex w-full items-center px-1 font-mono text-[9px] font-semibold ${
+                  className={`mt-1 flex w-full items-center px-1 font-mono text-[10px] font-bold ${
                     showStickerPrice ? "justify-between" : "justify-center"
                   }`}
                 >
                   <span>SKU: {barcodePreview.sku}</span>
                   {showStickerPrice && (
-                    <span className="font-sans font-bold">
+                    <span className="font-sans font-black">
                       {formatPKR(barcodePreview.retail_price_paisa, { symbol: sym })}
                     </span>
                   )}

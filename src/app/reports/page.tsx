@@ -478,7 +478,10 @@ export default function ReportsPage() {
             <Button variant="outline" onClick={() => setReceiptSale(null)}>
               Close
             </Button>
-            <Button variant="accent" onClick={printThermalReceipt}>
+            <Button
+              variant="accent"
+              onClick={() => printThermalReceipt(settings.receipt_paper_width)}
+            >
               <Printer className="h-4 w-4" /> Print
             </Button>
           </DialogFooter>
