@@ -883,6 +883,65 @@ export async function cleanupTestSales(
   return data as { deleted_sales: number; mode: string };
 }
 
+export async function deleteSalesByIds(
+  saleIds: string[],
+  mode: "restore_stock" | "clear_only"
+): Promise<{ deleted_sales: number; mode: string }> {
+  if (saleIds.length === 0) {
+    throw new Error("Select at least one order to delete.");
+  }
+  const idSet = new Set(saleIds);
+
+  if (isDemoMode()) {
+    const s = loadDemoState();
+    const targets = s.sales.filter((x) => idSet.has(x.id));
+    if (mode === "restore_stock") {
+      for (const sale of targets) {
+        if (sale.status !== "completed") continue;
+        for (const item of sale.items ?? []) {
+          const prod = s.products.find((p) => p.id === item.product_id);
+          if (prod) {
+            prod.stock_qty += item.quantity;
+            prod.version += 1;
+          }
+        }
+        if (sale.customer_id && sale.credit_due_paisa > 0) {
+          const cust = s.customers.find((c) => c.id === sale.customer_id);
+          if (cust) {
+            cust.balance_paisa = Math.max(0, cust.balance_paisa - sale.credit_due_paisa);
+          }
+        }
+      }
+    }
+    s.sales = s.sales.filter((x) => !idSet.has(x.id));
+    if (s.sales.length === 0) s.daily_counter = {};
+    s.stock_movements = s.stock_movements.filter(
+      (m) =>
+        !(
+          (m.reference_type === "sale" || m.reference_type === "refund") &&
+          m.reference_id &&
+          idSet.has(m.reference_id)
+        )
+    );
+    s.customer_ledger = s.customer_ledger.filter(
+      (l) => !(l.sale_id && idSet.has(l.sale_id))
+    );
+    s.sync_metadata = s.sync_metadata.filter(
+      (m) => !(m.sale_id && idSet.has(m.sale_id))
+    );
+    saveDemoState(s);
+    return { deleted_sales: targets.length, mode };
+  }
+
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc("delete_sales_by_ids", {
+    p_sale_ids: saleIds,
+    p_mode: mode,
+  });
+  if (error) throw new Error(error.message);
+  return data as { deleted_sales: number; mode: string };
+}
+
 export async function exportFullBackupJson(): Promise<string> {
   if (isDemoMode()) {
     return JSON.stringify(loadDemoState(), null, 2);

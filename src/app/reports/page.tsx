@@ -1,10 +1,15 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Download, Printer, RotateCcw, TrendingUp } from "lucide-react";
+import { Download, Printer, RotateCcw, Trash2, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/app-provider";
-import { fetchPurchases, fetchSales, refundSale } from "@/lib/repository";
+import {
+  deleteSalesByIds,
+  fetchPurchases,
+  fetchSales,
+  refundSale,
+} from "@/lib/repository";
 import { formatPKR, paisaToInputString } from "@/lib/money";
 import { formatPKTDateTime, getPKTDateKey } from "@/lib/timezone";
 import { downloadCsv, cn } from "@/lib/utils";
@@ -48,6 +53,10 @@ export default function ReportsPage() {
   const [refundTarget, setRefundTarget] = useState<Sale | null>(null);
   const [refundReason, setRefundReason] = useState("");
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [deleteDialogIds, setDeleteDialogIds] = useState<string[] | null>(null);
+  const [deleteMode, setDeleteMode] = useState<"restore_stock" | "clear_only">("restore_stock");
+  const [deleting, setDeleting] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -63,6 +72,10 @@ export default function ReportsPage() {
   useEffect(() => {
     void loadData();
   }, []);
+
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [period]);
 
   const filteredSales = useMemo(() => {
     const todayKey = getPKTDateKey();
@@ -140,6 +153,47 @@ export default function ReportsPage() {
       categories: Array.from(byCategory.entries()).sort((a, b) => b[1].revenue - a[1].revenue),
     };
   }, [completedSales, purchases]);
+
+  const allVisibleSelected =
+    filteredSales.length > 0 && filteredSales.every((s) => selectedIds.includes(s.id));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredSales.map((s) => s.id));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteDialogIds || deleteDialogIds.length === 0) return;
+    setDeleting(true);
+    try {
+      const res = await deleteSalesByIds(deleteDialogIds, deleteMode);
+      toast.success(
+        `Deleted ${res.deleted_sales} order${res.deleted_sales === 1 ? "" : "s"}${
+          deleteMode === "restore_stock" ? " and restored stock counts." : "."
+        }`
+      );
+      setDeleteDialogIds(null);
+      setSelectedIds((prev) => prev.filter((id) => !deleteDialogIds.includes(id)));
+      await Promise.all([loadData(), refreshData()]);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to delete orders. Make sure migration 007 is run in Supabase."
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleRefund = async () => {
     if (!refundTarget) return;
@@ -349,14 +403,72 @@ export default function ReportsPage() {
 
       {/* Transaction & Refund History */}
       <Card className="no-print">
-        <CardHeader>
-          <CardTitle>Transaction & Refund History</CardTitle>
-          <CardDescription>Reprint any thermal receipt or issue an audited refund reversal.</CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Transaction &amp; Refund History</CardTitle>
+            <CardDescription>
+              Check orders to delete one, several, or all — or reprint and refund any bill.
+            </CardDescription>
+          </div>
+          {filteredSales.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedIds.length > 0 ? (
+                <>
+                  <Badge variant="warning" className="px-2.5 py-1 text-xs font-bold">
+                    {selectedIds.length} selected
+                  </Badge>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      setDeleteMode("restore_stock");
+                      setDeleteDialogIds([...selectedIds]);
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Delete Selected ({selectedIds.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSelectedIds([])}
+                  >
+                    Clear
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive hover:bg-red-50 hover:text-destructive"
+                  onClick={() => {
+                    setDeleteMode("restore_stock");
+                    setDeleteDialogIds(filteredSales.map((s) => s.id));
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete All ({filteredSales.length})
+                </Button>
+              )}
+            </div>
+          )}
         </CardHeader>
         <CardContent className="p-0">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAll}
+                    aria-label="Select all orders"
+                    className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-brand-amber"
+                  />
+                </TableHead>
                 <TableHead>Receipt</TableHead>
                 <TableHead>Date (PKT)</TableHead>
                 <TableHead>Payment</TableHead>
@@ -369,15 +481,25 @@ export default function ReportsPage() {
             <TableBody>
               {filteredSales.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                     No transactions in this period.
                   </TableCell>
                 </TableRow>
               ) : (
                 filteredSales.map((s) => {
                   const profit = s.subtotal_paisa - s.discount_paisa - s.cogs_paisa;
+                  const isChecked = selectedIds.includes(s.id);
                   return (
-                    <TableRow key={s.id}>
+                    <TableRow key={s.id} className={isChecked ? "bg-amber-50/70" : undefined}>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleSelectOne(s.id)}
+                          aria-label={`Select order ${s.receipt_number}`}
+                          className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-brand-amber"
+                        />
+                      </TableCell>
                       <TableCell className="font-mono text-xs font-semibold">
                         {s.receipt_number}
                       </TableCell>
@@ -418,12 +540,24 @@ export default function ReportsPage() {
                                 setRefundTarget(s);
                                 setRefundReason("");
                               }}
-                              className="text-destructive"
+                              className="text-amber-700"
                               title="Refund sale"
                             >
                               <RotateCcw className="h-4 w-4" />
                             </Button>
                           )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setDeleteMode("restore_stock");
+                              setDeleteDialogIds([s.id]);
+                            }}
+                            className="text-destructive hover:bg-red-50"
+                            title="Delete order"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -434,6 +568,77 @@ export default function ReportsPage() {
           </Table>
         </CardContent>
       </Card>
+
+      {/* Delete Selected / Single / All Orders Dialog */}
+      <Dialog
+        open={!!deleteDialogIds && deleteDialogIds.length > 0}
+        onOpenChange={(o) => !o && setDeleteDialogIds(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-destructive">
+              Delete {deleteDialogIds?.length ?? 0} Order
+              {(deleteDialogIds?.length ?? 0) === 1 ? "" : "s"}?
+            </DialogTitle>
+            <DialogDescription>
+              This permanently removes the selected order
+              {(deleteDialogIds?.length ?? 0) === 1 ? "" : "s"}, receipt
+              {(deleteDialogIds?.length ?? 0) === 1 ? "" : "s"}, and payment record
+              {(deleteDialogIds?.length ?? 0) === 1 ? "" : "s"}. Products, customers, and suppliers stay untouched.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2 text-sm">
+            <label className="flex items-start gap-2 rounded-md border bg-slate-50 p-3 cursor-pointer">
+              <input
+                type="radio"
+                name="delete-order-mode"
+                checked={deleteMode === "restore_stock"}
+                onChange={() => setDeleteMode("restore_stock")}
+                className="mt-1"
+              />
+              <span>
+                <strong>Restore stock back to products (Recommended)</strong>
+                <span className="block text-xs text-muted-foreground">
+                  Returns sold items to inventory and reverses credit balance on selected order(s).
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 rounded-md border bg-slate-50 p-3 cursor-pointer">
+              <input
+                type="radio"
+                name="delete-order-mode"
+                checked={deleteMode === "clear_only"}
+                onChange={() => setDeleteMode("clear_only")}
+                className="mt-1"
+              />
+              <span>
+                <strong>Delete order(s) only, keep current stock</strong>
+                <span className="block text-xs text-muted-foreground">
+                  Removes the bill without changing current stock counts.
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteDialogIds(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={deleting}
+              onClick={handleConfirmDelete}
+            >
+              {deleting
+                ? "Deleting..."
+                : `Delete ${deleteDialogIds?.length ?? 0} Order${
+                    (deleteDialogIds?.length ?? 0) === 1 ? "" : "s"
+                  }`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Refund Modal */}
       <Dialog open={!!refundTarget} onOpenChange={(o) => !o && setRefundTarget(null)}>
