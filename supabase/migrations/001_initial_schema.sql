@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
   address TEXT NOT NULL DEFAULT 'Near Shell Petrol Pump, Fruit Market, Lahore, Punjab, Pakistan',
   phone TEXT NOT NULL DEFAULT '0320-9432493 / 0323-5080914',
   receipt_paper_width SMALLINT NOT NULL DEFAULT 80 CHECK (receipt_paper_width IN (58, 80)),
-  receipt_footer TEXT NOT NULL DEFAULT 'Thank you for visiting Butt Auto & Oil! Exchange within 3 days with receipt & unbroken seal.',
+  receipt_footer TEXT NOT NULL DEFAULT 'Thank you for visiting Butt Auto & Oil!',
   currency_code TEXT NOT NULL DEFAULT 'PKR',
   currency_symbol TEXT NOT NULL DEFAULT 'Rs.',
   timezone TEXT NOT NULL DEFAULT 'Asia/Karachi',

@@ -129,7 +129,7 @@ export function createInitialDemoState(): DemoStoreState {
     address: "Near Shell Petrol Pump, Fruit Market, Lahore, Punjab, Pakistan",
     phone: "0320-9432493 / 0323-5080914",
     receipt_paper_width: 80,
-    receipt_footer: "Thank you for visiting Butt Auto & Oil! Exchange within 3 days with receipt & unbroken seal.",
+    receipt_footer: "Thank you for visiting Butt Auto & Oil!",
     currency_code: "PKR",
     currency_symbol: "Rs.",
     timezone: "Asia/Karachi",

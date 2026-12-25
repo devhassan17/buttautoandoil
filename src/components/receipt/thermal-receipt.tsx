@@ -176,6 +176,17 @@ export function ThermalReceipt({ sale, settings, paperWidth }: ThermalReceiptPro
         <p className={is58 ? "text-[9px] font-medium" : "text-[10.5px] font-medium"}>
           {settings.receipt_footer}
         </p>
+        <p
+          dir="rtl"
+          lang="ur"
+          className={
+            is58
+              ? "mt-1.5 text-[10px] font-bold leading-relaxed"
+              : "mt-1.5 text-[12px] font-bold leading-relaxed"
+          }
+        >
+          خریدہ ہوا مال واپس یا تبدیل نہیں ہوگا، برائے مہربانی بحث مت کریں۔
+        </p>
         <p className="mt-1.5 text-[10px] font-black uppercase">
           Butt Auto &amp; Oil · Lahore
         </p>

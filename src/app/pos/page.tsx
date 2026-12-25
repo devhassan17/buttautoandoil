@@ -86,7 +86,24 @@ export default function PosCheckoutPage() {
   const submitLockRef = useRef(false);
   const scanBufferRef = useRef("");
   const scanTimesRef = useRef<number[]>([]);
+  const scanIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cashSnapshotRef = useRef<string | null>(null);
+  // Refs keep the global HID listener mounted ONCE so Windows 10 Chrome never drops keystrokes mid-scan
+  const scannerCtxRef = useRef<{
+    activeProducts: Product[];
+    amountReceivedPkr: string;
+    historyOpen: boolean;
+    receiptSale: Sale | null;
+    processScannedCode: (code: string, allowFuzzy?: boolean) => boolean;
+    focusBarcodeInput: () => void;
+  }>({
+    activeProducts: [],
+    amountReceivedPkr: "",
+    historyOpen: false,
+    receiptSale: null,
+    processScannedCode: () => false,
+    focusBarcodeInput: () => {},
+  });
 
   const [scanInput, setScanInput] = useState("");
   const [scanError, setScanError] = useState<string | null>(null);
@@ -465,23 +482,53 @@ export default function PosCheckoutPage() {
     refreshData,
   ]);
 
-  // Global USB HID barcode scanner listener — works from ANYWHERE on /pos
-  // even when the barcode input is NOT clicked/focused!
+  // Keep refs updated with latest state without tearing down the global scanner listener
+  scannerCtxRef.current = {
+    activeProducts,
+    amountReceivedPkr,
+    historyOpen,
+    receiptSale,
+    processScannedCode,
+    focusBarcodeInput,
+  };
+
+  // Global USB HID barcode scanner listener — rock-solid on both macOS AND Windows 10 Chrome!
+  // Uses refs so React re-renders never detach the listener mid-scan.
   useEffect(() => {
+    const clearIdleTimer = () => {
+      if (scanIdleTimerRef.current) {
+        clearTimeout(scanIdleTimerRef.current);
+        scanIdleTimerRef.current = null;
+      }
+    };
+
     const resetBuffer = () => {
+      clearIdleTimer();
       scanBufferRef.current = "";
       scanTimesRef.current = [];
       cashSnapshotRef.current = null;
     };
 
+    const findExactProduct = (rawCode: string, list: Product[]) => {
+      const lower = rawCode.replace(/[\r\n\t\s]+/g, "").toLowerCase();
+      if (!lower) return undefined;
+      return list.find(
+        (p) =>
+          p.internal_barcode.toLowerCase() === lower ||
+          p.manufacturer_barcode?.toLowerCase() === lower ||
+          p.sku.toLowerCase() === lower
+      );
+    };
+
     const onScanCapture = (e: KeyboardEvent) => {
-      // Ignore while modals are open or modifier combos are held
-      if (receiptSale || historyOpen || e.ctrlKey || e.metaKey || e.altKey) {
+      const ctx = scannerCtxRef.current;
+      // Ignore while modals are open or OS shortcuts are held
+      if (ctx.receiptSale || ctx.historyOpen || e.ctrlKey || e.metaKey || e.altKey) {
         return;
       }
 
       const activeEl = document.activeElement as HTMLElement | null;
-      // Barcode input already handles its own submission directly
+      // Barcode input handles its own form submit directly
       if (activeEl && activeEl === barcodeInputRef.current) {
         resetBuffer();
         return;
@@ -493,38 +540,35 @@ export default function PosCheckoutPage() {
       const times = scanTimesRef.current;
       const lastTime = times.length > 0 ? times[times.length - 1]! : 0;
 
-      // Reset buffer if idle longer than typical scanner inter-key burst (120ms)
-      if (times.length > 0 && now - lastTime > 120) {
+      // Generous 300ms idle reset for slower Windows 10 USB hubs / wireless scanners
+      if (times.length > 0 && now - lastTime > 300) {
         resetBuffer();
       }
 
-      if (e.key === "Enter") {
-        const code = scanBufferRef.current.trim();
+      const isTerminator =
+        e.key === "Enter" || e.code === "NumpadEnter" || e.key === "Tab";
+
+      if (isTerminator) {
+        const code = scanBufferRef.current.replace(/[\r\n\t]+/g, "").trim();
         const t = scanTimesRef.current;
         if (code.length >= 4 && t.length >= 4) {
           const avgInterval = (t[t.length - 1]! - t[0]!) / Math.max(1, t.length - 1);
-          const lower = code.toLowerCase();
-          const matchesProduct = activeProducts.some(
-            (p) =>
-              p.internal_barcode.toLowerCase() === lower ||
-              p.manufacturer_barcode?.toLowerCase() === lower ||
-              p.sku.toLowerCase() === lower
-          );
+          const matched = findExactProduct(code, ctx.activeProducts);
 
-          // Fast USB scanner burst (<= 85ms/char)
-          const isScannerBurst = avgInterval <= 85;
-          if (isScannerBurst && (matchesProduct || !isFormControl)) {
+          // Generous 180ms/char threshold handles Windows 10 HID drivers & wireless scanners reliably
+          const isScannerBurst = avgInterval <= 180;
+          if (isScannerBurst && (matched || !isFormControl)) {
             e.preventDefault();
             e.stopPropagation();
 
-            // If a scan accidentally started while focused in Cash Received, restore previous cash value
+            // If scan leaked into Cash Received, restore the previous typed cash amount
             if (activeEl?.id === "cash-received" && cashSnapshotRef.current !== null) {
               setAmountReceivedPkr(cashSnapshotRef.current);
             }
 
             resetBuffer();
-            processScannedCode(code, false);
-            focusBarcodeInput();
+            ctx.processScannedCode(code, false);
+            ctx.focusBarcodeInput();
             return;
           }
         }
@@ -532,25 +576,41 @@ export default function PosCheckoutPage() {
         return;
       }
 
-      if (e.key.length === 1) {
-        if (scanBufferRef.current.length === 0 && activeEl?.id === "cash-received") {
-          cashSnapshotRef.current = amountReceivedPkr;
-        }
-        scanBufferRef.current += e.key;
-        scanTimesRef.current.push(now);
+      // Skip modifier-only keys (Shift, CapsLock, etc. sent by Windows HID scanners)
+      if (e.key.length !== 1) return;
+
+      if (scanBufferRef.current.length === 0 && activeEl?.id === "cash-received") {
+        cashSnapshotRef.current = ctx.amountReceivedPkr;
+      }
+
+      scanBufferRef.current += e.key;
+      scanTimesRef.current.push(now);
+
+      // Fallback for Windows scanners configured WITHOUT an Enter/Tab suffix:
+      // if focus is NOT inside a text box and the buffer matches a real barcode, auto-add after 220ms
+      clearIdleTimer();
+      if (!isFormControl && scanBufferRef.current.length >= 4) {
+        scanIdleTimerRef.current = setTimeout(() => {
+          const currentCtx = scannerCtxRef.current;
+          const buffered = scanBufferRef.current.replace(/[\r\n\t]+/g, "").trim();
+          const matched = findExactProduct(buffered, currentCtx.activeProducts);
+          if (matched) {
+            resetBuffer();
+            currentCtx.processScannedCode(buffered, false);
+            currentCtx.focusBarcodeInput();
+          } else {
+            resetBuffer();
+          }
+        }, 220);
       }
     };
 
     window.addEventListener("keydown", onScanCapture, true);
-    return () => window.removeEventListener("keydown", onScanCapture, true);
-  }, [
-    activeProducts,
-    amountReceivedPkr,
-    focusBarcodeInput,
-    historyOpen,
-    processScannedCode,
-    receiptSale,
-  ]);
+    return () => {
+      clearIdleTimer();
+      window.removeEventListener("keydown", onScanCapture, true);
+    };
+  }, []);
 
   // Global keyboard shortcuts: F2, F4, Escape, Delete
   useEffect(() => {
@@ -658,6 +718,7 @@ export default function PosCheckoutPage() {
                   <Input
                     ref={barcodeInputRef}
                     data-testid="pos-barcode-input"
+                    autoFocus
                     value={scanInput}
                     onChange={(e) => {
                       setScanInput(e.target.value);
