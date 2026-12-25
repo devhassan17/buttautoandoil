@@ -66,11 +66,11 @@ BEGIN
   DELETE FROM customer_ledger WHERE sale_id IS NOT NULL;
   DELETE FROM stock_movements WHERE reference_type IN ('sale', 'refund');
   UPDATE sync_metadata SET sale_id = NULL WHERE sale_id IS NOT NULL;
-  DELETE FROM sync_metadata;
+  DELETE FROM sync_metadata WHERE id IS NOT NULL;
   DELETE FROM payments WHERE sale_id IS NOT NULL;
-  DELETE FROM sale_items;
-  DELETE FROM sales;
-  DELETE FROM daily_receipt_counters;
+  DELETE FROM sale_items WHERE id IS NOT NULL;
+  DELETE FROM sales WHERE id IS NOT NULL;
+  DELETE FROM daily_receipt_counters WHERE counter_date IS NOT NULL;
 
   -- Immediately re-enable immutability guards before committing
   ALTER TABLE stock_movements ENABLE TRIGGER trg_stock_movements_immutable;

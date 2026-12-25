@@ -77,10 +77,10 @@ BEGIN
   ALTER TABLE stock_movements ENABLE TRIGGER trg_stock_movements_immutable;
   ALTER TABLE customer_ledger ENABLE TRIGGER trg_customer_ledger_immutable;
 
-  -- Reset receipt counter cleanly if no sales remain
+  -- Reset receipt counter cleanly if no sales remain (WHERE satisfies Supabase safeupdate)
   SELECT count(*)::INTEGER INTO v_remaining FROM sales;
   IF v_remaining = 0 THEN
-    DELETE FROM daily_receipt_counters;
+    DELETE FROM daily_receipt_counters WHERE counter_date IS NOT NULL;
   END IF;
 
   RETURN jsonb_build_object(
