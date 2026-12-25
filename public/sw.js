@@ -1,5 +1,5 @@
 /* Butt Auto & Oil POS — Service Worker for Offline App Shell Caching */
-const CACHE_NAME = "butt-auto-pos-v2";
+const CACHE_NAME = "butt-auto-pos-v3";
 const APP_SHELL_URLS = [
   "/",
   "/pos",
@@ -24,7 +24,7 @@ self.addEventListener("install", (event) => {
     caches.open(CACHE_NAME).then((cache) =>
       Promise.allSettled(
         APP_SHELL_URLS.map((url) =>
-          fetch(url, { credentials: "same-origin" })
+          fetch(url, { credentials: "same-origin", cache: "no-store" })
             .then((res) => {
               if (res.ok) return cache.put(url, res);
             })

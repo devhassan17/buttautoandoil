@@ -520,10 +520,26 @@ export default function PosCheckoutPage() {
       );
     };
 
+    // Fallback decoder for Windows 10 Chrome when IME/layout returns "Process" or "Unidentified"
+    const extractScannerChar = (e: KeyboardEvent): string | null => {
+      if (e.key && e.key.length === 1) return e.key;
+      if (e.code) {
+        if (/^Key[A-Z]$/.test(e.code)) {
+          const ch = e.code.slice(3);
+          return e.shiftKey ? ch : ch.toLowerCase();
+        }
+        if (/^Digit[0-9]$/.test(e.code)) return e.code.slice(5);
+        if (/^Numpad[0-9]$/.test(e.code)) return e.code.slice(6);
+        if (e.code === "Minus" || e.code === "NumpadSubtract") return "-";
+      }
+      return null;
+    };
+
     const onScanCapture = (e: KeyboardEvent) => {
       const ctx = scannerCtxRef.current;
-      // Ignore while modals are open or OS shortcuts are held
-      if (ctx.receiptSale || ctx.historyOpen || e.ctrlKey || e.metaKey || e.altKey) {
+      // Allow Ctrl+J (LF suffix sent by some Windows USB scanners), block other OS shortcuts
+      const isCtrlJ = e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "j";
+      if (ctx.receiptSale || ctx.historyOpen || e.metaKey || e.altKey || (e.ctrlKey && !isCtrlJ)) {
         return;
       }
 
@@ -540,13 +556,16 @@ export default function PosCheckoutPage() {
       const times = scanTimesRef.current;
       const lastTime = times.length > 0 ? times[times.length - 1]! : 0;
 
-      // Generous 300ms idle reset for slower Windows 10 USB hubs / wireless scanners
-      if (times.length > 0 && now - lastTime > 300) {
+      // Generous 500ms idle reset for Windows 10 USB hubs / wireless scanners
+      if (times.length > 0 && now - lastTime > 500) {
         resetBuffer();
       }
 
       const isTerminator =
-        e.key === "Enter" || e.code === "NumpadEnter" || e.key === "Tab";
+        e.key === "Enter" ||
+        e.code === "NumpadEnter" ||
+        e.key === "Tab" ||
+        isCtrlJ;
 
       if (isTerminator) {
         const code = scanBufferRef.current.replace(/[\r\n\t]+/g, "").trim();
@@ -555,9 +574,13 @@ export default function PosCheckoutPage() {
           const avgInterval = (t[t.length - 1]! - t[0]!) / Math.max(1, t.length - 1);
           const matched = findExactProduct(code, ctx.activeProducts);
 
-          // Generous 180ms/char threshold handles Windows 10 HID drivers & wireless scanners reliably
-          const isScannerBurst = avgInterval <= 180;
-          if (isScannerBurst && (matched || !isFormControl)) {
+          // Outside text boxes: ALWAYS treat buffered code as a scan (no fragile speed gate!).
+          // Inside text boxes (like Cash Received): require rapid scanner speed OR exact barcode match.
+          const shouldCapture = !isFormControl
+            ? Boolean(matched) || avgInterval <= 220
+            : Boolean(matched) && avgInterval <= 220;
+
+          if (shouldCapture) {
             e.preventDefault();
             e.stopPropagation();
 
@@ -576,18 +599,18 @@ export default function PosCheckoutPage() {
         return;
       }
 
-      // Skip modifier-only keys (Shift, CapsLock, etc. sent by Windows HID scanners)
-      if (e.key.length !== 1) return;
+      const ch = extractScannerChar(e);
+      if (!ch) return;
 
       if (scanBufferRef.current.length === 0 && activeEl?.id === "cash-received") {
         cashSnapshotRef.current = ctx.amountReceivedPkr;
       }
 
-      scanBufferRef.current += e.key;
+      scanBufferRef.current += ch;
       scanTimesRef.current.push(now);
 
       // Fallback for Windows scanners configured WITHOUT an Enter/Tab suffix:
-      // if focus is NOT inside a text box and the buffer matches a real barcode, auto-add after 220ms
+      // if focus is NOT inside a text box and the buffer matches a real barcode, auto-add after 250ms
       clearIdleTimer();
       if (!isFormControl && scanBufferRef.current.length >= 4) {
         scanIdleTimerRef.current = setTimeout(() => {
@@ -601,14 +624,32 @@ export default function PosCheckoutPage() {
           } else {
             resetBuffer();
           }
-        }, 220);
+        }, 250);
       }
     };
 
+    // Keep barcode input auto-focused when clicking non-interactive POS background
+    const onPointerUp = (e: PointerEvent) => {
+      const ctx = scannerCtxRef.current;
+      if (ctx.receiptSale || ctx.historyOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest(
+          "input, textarea, select, button, a, label, [role='dialog'], [role='button']"
+        )
+      ) {
+        return;
+      }
+      ctx.focusBarcodeInput();
+    };
+
     window.addEventListener("keydown", onScanCapture, true);
+    window.addEventListener("pointerup", onPointerUp);
     return () => {
       clearIdleTimer();
       window.removeEventListener("keydown", onScanCapture, true);
+      window.removeEventListener("pointerup", onPointerUp);
     };
   }, []);
 
